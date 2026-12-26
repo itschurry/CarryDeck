@@ -2,6 +2,7 @@
 import http.client
 import json
 import os
+import socket
 import sys
 import tempfile
 import threading
@@ -38,6 +39,7 @@ class ConfigTest(unittest.TestCase):
             [{**ok, "type": "shell", "value": "rm"}],
             [{**ok, "type": "key", "value": "cmd+nope"}],
             [{**ok, "type": "system", "value": "reboot"}],
+            [{**ok, "type": "terminal", "value": ["ls"]}],
             ["a"],
         ):
             with self.subTest(buttons), self.assertRaises(server.DeckError):
@@ -51,6 +53,61 @@ class ConfigTest(unittest.TestCase):
             self.assertTrue(server.is_allowed(ip), ip)
         for ip in ("8.8.8.8", "211.34.1.1", "100.128.0.1", "::1", "x"):
             self.assertFalse(server.is_allowed(ip), ip)
+
+
+class CarryShellTest(unittest.TestCase):
+    PROJECT = {"id": "pj_1", "name": "api", "folder": "", "detail": "srv", "open": True}
+
+    def setUp(self):
+        self.old = server.CARRYSHELL_SOCK, server.CARRYSHELL_WAIT, server.run
+        server.CARRYSHELL_SOCK = Path(tempfile.mkdtemp()) / "deck.sock"
+        server.CARRYSHELL_WAIT = 1
+        self.ran = []
+        server.run = self.ran.append
+
+    def tearDown(self):
+        server.CARRYSHELL_SOCK, server.CARRYSHELL_WAIT, server.run = self.old
+
+    def serve(self, *replies):
+        """정해 둔 답을 차례로 보내는 가짜 CarryShell입니다."""
+        path = server.CARRYSHELL_SOCK
+        listener = socket.socket(socket.AF_UNIX)
+        listener.bind(str(path))
+        listener.listen()
+        self.got = []
+
+        def loop():
+            for reply in replies:
+                conn, _ = listener.accept()
+                with conn, conn.makefile("rb") as f:
+                    self.got.append(json.loads(f.readline()))
+                    conn.sendall(json.dumps(reply).encode() + b"\n")
+            listener.close()
+            path.unlink()
+
+        thread = threading.Thread(target=loop)
+        thread.start()
+        return thread
+
+    def test_list_and_cache(self):
+        thread = self.serve({"ok": True, "projects": [self.PROJECT]})
+        self.assertEqual(server.list_projects(), {"running": True, "projects": [self.PROJECT]})
+        thread.join()
+        self.assertEqual(server.list_projects(),
+                         {"running": False, "projects": [{**self.PROJECT, "open": False}]})
+
+    def test_open_waits_until_ready(self):
+        self.serve({"ok": False, "error": "not_ready"}, {"ok": True})
+        server.open_project("pj_1")
+        self.assertEqual(self.got[-1], {"cmd": "open", "id": "pj_1"})
+        self.assertEqual(self.ran, [["/usr/bin/open", "-a", "CarryShell"]])
+
+    def test_open_errors(self):
+        with self.assertRaisesRegex(server.DeckError, "응답하지"):
+            server.open_project("pj_1")
+        self.serve({"ok": False, "error": "not_found"})
+        with self.assertRaisesRegex(server.DeckError, "없는 프로젝트"):
+            server.open_project("x")
 
 
 class HelperTest(unittest.TestCase):

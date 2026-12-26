@@ -3,14 +3,12 @@
   "columns": 4,
   "buttons": [
     { "id": "terminal", "label": "터미널", "icon": "terminal", "color": "blue", "type": "app", "value": "CarryShell" },
-    { "id": "editor", "label": "에디터", "icon": "code", "color": "blue", "type": "app", "value": "Antigravity" },
     { "id": "browser", "label": "브라우저", "icon": "globe", "color": "blue", "type": "app", "value": "Google Chrome" },
     { "id": "claude", "label": "Claude", "icon": "spark", "color": "blue", "type": "app", "value": "Claude" },
+    { "id": "youtube", "label": "YouTube", "icon": "video", "color": "red", "type": "url", "value": "https://www.youtube.com" },
 
-    { "id": "ssh", "label": "서버 접속", "icon": "server", "color": "green", "type": "terminal",
-      "value": ["ssh", "{server}"] },
-    { "id": "tmux", "label": "tmux", "icon": "panes", "color": "green", "type": "terminal",
-      "value": ["ssh", "-t", "{server}", "tmux attach || tmux new -s main"] },
+    { "id": "threads", "label": "Threads", "icon": "at", "color": "gray", "type": "url", "value": "https://www.threads.com" },
+    { "id": "github", "label": "GitHub", "icon": "branch", "color": "gray", "type": "url", "value": "https://github.com" },
     { "id": "docker", "label": "Docker", "icon": "box", "color": "green", "type": "output",
       "value": ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "{server}",
                 "docker ps -a --format '{{.Names}}  {{.Status}}'"] },

@@ -13,7 +13,7 @@ import json
 import os
 import secrets
 import select
-import shlex
+import socket
 import subprocess
 import sys
 import tempfile
@@ -21,6 +21,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent
 STATE_DIR = Path(
@@ -42,10 +43,14 @@ STATIC = {
     "/": ("web/index.html", "text/html; charset=utf-8"),
     "/icon.png": ("web/icon.png", "image/png"),
 }
-ACTION_TYPES = ("app", "url", "key", "shell", "output", "terminal", "system")
+ACTION_TYPES = ("app", "url", "key", "shell", "output", "system")
 SYSTEM_ACTIONS = ("mute", "playpause", "screenshot", "lock")
 TIMEOUT = 20
 OSASCRIPT = "/usr/bin/osascript"
+CARRYSHELL_SOCK = Path(os.environ.get(
+    "CARRYSHELL_SOCK", "~/Library/Application Support/carryshell/deck/deck.sock"
+)).expanduser()
+CARRYSHELL_WAIT = 15
 MAX_OUTPUT = 20000
 
 # 키 이름을 macOS 가상 키 코드로 바꾸는 표입니다(ANSI 배열 기준).
@@ -155,7 +160,7 @@ def load_config(path):
         kind, value = b.get("type"), b.get("value")
         if kind not in ACTION_TYPES:
             raise DeckError(f"{bid}: 모르는 type입니다: {kind}")
-        if kind in ("shell", "output", "terminal"):
+        if kind in ("shell", "output"):
             if not (isinstance(value, list) and value
                     and all(isinstance(v, str) for v in value)):
                 raise DeckError(f"{bid}: value는 문자열 목록이어야 합니다")
@@ -301,15 +306,56 @@ def lock_screen():
         run(["/usr/bin/pmset", "displaysleepnow"])
 
 
-def open_terminal(bid, command):
-    # .command 파일로 열면 터미널 자동화 권한이 필요 없습니다.
-    run_dir = STATE_DIR / "run"
-    run_dir.mkdir(parents=True, exist_ok=True)
-    script = run_dir / f"{bid}.command"
-    line = " ".join(shlex.quote(c) for c in command)
-    script.write_text(f"#!/bin/zsh -l\nclear\nexec {line}\n", encoding="utf-8")
-    script.chmod(0o700)
-    run(["/usr/bin/open", "-a", "Terminal", str(script)])
+def ask_carryshell(request):
+    """CarryShell의 소켓에 한 줄을 보내고 답을 받습니다. 연결할 수 없으면 None입니다."""
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(3)
+            s.connect(str(CARRYSHELL_SOCK))
+            s.sendall(json.dumps(request).encode() + b"\n")
+            with s.makefile("rb") as f:
+                reply = json.loads(f.readline())
+            return reply if isinstance(reply, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def list_projects():
+    """프로젝트 목록을 가져옵니다. CarryShell이 꺼져 있으면 마지막 목록을 씁니다."""
+    cache = STATE_DIR / "projects.json"
+    reply = ask_carryshell({"cmd": "projects"})
+    if reply and reply.get("ok"):
+        projects = reply["projects"]
+        raw = json.dumps(projects, ensure_ascii=False)
+        try:
+            if not cache.exists() or cache.read_text(encoding="utf-8") != raw:
+                cache.write_text(raw, encoding="utf-8")
+        except OSError as exc:
+            print(f"프로젝트 목록을 저장하지 못했습니다: {exc}", file=sys.stderr, flush=True)
+        return {"running": True, "projects": projects}
+    try:
+        projects = json.loads(cache.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        projects = []
+    return {"running": False, "projects": [{**p, "open": False} for p in projects]}
+
+
+def open_project(pid):
+    """CarryShell에서 프로젝트를 엽니다. 꺼져 있으면 켜고 준비될 때까지 기다립니다."""
+    request = {"cmd": "open", "id": pid}
+    reply = ask_carryshell(request)
+    # 이미 켜져 있어도 창을 맨 앞으로 가져옵니다.
+    run(["/usr/bin/open", "-a", "CarryShell"])
+    end = time.monotonic() + CARRYSHELL_WAIT
+    while reply is None or reply.get("error") == "not_ready":
+        if time.monotonic() > end:
+            raise DeckError("CarryShell이 응답하지 않습니다. 새 버전으로 업데이트했는지 확인해 주세요")
+        time.sleep(0.3)
+        reply = ask_carryshell(request)
+    if reply.get("error") == "not_found":
+        raise DeckError("CarryShell에 없는 프로젝트입니다")
+    if not reply.get("ok"):
+        raise DeckError("CarryShell이 요청을 거절했습니다")
 
 
 def execute(button, cfg):
@@ -327,8 +373,6 @@ def execute(button, cfg):
         run(value)
     elif kind == "output":
         return run(share_ssh(value)).rstrip() or "(출력 없음)"
-    elif kind == "terminal":
-        open_terminal(button["id"], value)
     elif value == "mute":
         HELPER.send("mute")
     elif value == "playpause":
@@ -410,6 +454,9 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(200, public_config(load_config(self.config_path)))
                 except DeckError as exc:
                     self.reply(500, {"error": str(exc)})
+        elif self.path == "/api/projects":
+            if self.authorized():
+                self.reply(200, list_projects())
         else:
             self.reply(404, {"error": "없는 주소입니다"})
 
@@ -419,6 +466,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Content-Length", "0") != "0" or self.headers.get("Transfer-Encoding"):
             self.close_connection = True
             self.reply(400, {"error": "본문은 받지 않습니다"})
+            return
+        prefix = "/api/project/"
+        if self.path.startswith(prefix):
+            try:
+                open_project(unquote(self.path[len(prefix):]))
+                self.reply(200, {"ok": True})
+            except DeckError as exc:
+                self.reply(500, {"error": str(exc)})
             return
         prefix = "/api/press/"
         if not self.path.startswith(prefix):
@@ -449,8 +504,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(500, {"error": str(exc)})
 
     def log_message(self, fmt, *args):
-        # 10초마다 오는 상태 확인은 기록하지 않습니다.
-        if "/api/config" not in self.path_or_empty():
+        # 주기적으로 오는 상태 확인은 기록하지 않습니다.
+        if self.path_or_empty() not in ("/api/config", "/api/projects"):
             sys.stderr.write(f"{self.log_date_time_string()} "
                              f"{self.client_address[0]} {fmt % args}\n")
 
