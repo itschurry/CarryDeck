@@ -45,7 +45,7 @@ CarryShell에서 만든 프로젝트가 **프로젝트** 탭에 자동으로 나
 - `shell`과 `output`은 20초가 지나면 중단됩니다.
 - `{server}`는 맨 위의 `server` 값으로 바뀝니다. `~/.ssh/config`의 호스트 이름을 넣으면 됩니다.
 - 색: `blue`, `green`, `amber`, `red`, `gray`
-- 아이콘: `terminal`, `code`, `globe`, `video`, `at`, `branch`, `spark`, `server`, `panes`, `box`, `chip`, `mute`, `play`, `capture`, `lock`, `key`
+- 아이콘: `terminal`, `code`, `globe`, `video`, `at`, `branch`, `star`, `rise`, `chat`, `spark`, `server`, `panes`, `box`, `chip`, `mute`, `play`, `capture`, `lock`, `key`
 
 ```bash
 ./server.py --check    # 설정 파일을 검사합니다

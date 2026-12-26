@@ -26,7 +26,7 @@ def write(cfg):
 class ConfigTest(unittest.TestCase):
     def test_shipped_config(self):
         cfg = server.load_config(server.ROOT / "config.json")
-        self.assertEqual(len(cfg["buttons"]), 10)
+        self.assertEqual(len(cfg["buttons"]), 13)
         self.assertNotIn("ssh -", json.dumps(server.public_config(cfg)))
         self.assertNotIn("value", server.public_config(cfg)["buttons"][0])
 
