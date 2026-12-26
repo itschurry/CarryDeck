@@ -142,6 +142,7 @@ function draw(c){
   deck.replaceChildren(...c.buttons.map(b=>{
     const el=document.createElement('button');
     el.className='key';el.style.setProperty('--c',`var(--${b.color},var(--gray))`);
+    if(b.newRow)el.style.gridColumnStart=1;
     el.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[b.icon]||ICONS.key}</svg><span></span>`;
     el.lastChild.textContent=b.label;
     el.onclick=()=>press(b,el);

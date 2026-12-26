@@ -182,6 +182,7 @@ def public_config(cfg):
             "icon": b.get("icon", "key"),
             "color": b.get("color", "gray"),
             "confirm": bool(b.get("confirm")),
+            "newRow": bool(b.get("newRow")),
             "output": b["type"] == "output",
         }
         for b in cfg["buttons"]

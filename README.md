@@ -42,6 +42,7 @@ CarryShell에서 만든 프로젝트가 **프로젝트** 탭에 자동으로 나
 | `system` | `mute`, `playpause`, `screenshot`, `lock` | 맥을 제어합니다 |
 
 - `confirm: true`를 넣으면 두 번 눌러야 실행됩니다.
+- `newRow: true`를 넣으면 그 버튼부터 새 줄에서 시작합니다.
 - `shell`과 `output`은 20초가 지나면 중단됩니다.
 - `{server}`는 맨 위의 `server` 값으로 바뀝니다. `~/.ssh/config`의 호스트 이름을 넣으면 됩니다.
 - 색: `blue`, `green`, `amber`, `red`, `gray`
