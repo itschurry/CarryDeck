@@ -63,8 +63,8 @@ CarryShell에서 만든 프로젝트가 **프로젝트** 탭에 자동으로 나
 
 - 재생/정지 권한은 맥의 **시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용**에서 `python3`(또는 `Python`, `osascript`)을 켜면 됩니다.
 - 맥을 재부팅하면 로그인한 뒤에 켜집니다.
-- Docker나 GPU 버튼에 `Permission denied`가 나오면 `ssh -o BatchMode=yes gpu-server true`가 비밀번호 없이 되는지 확인하세요.
-- 버튼이 느리면 로그에서 `gpu: 850ms`처럼 버튼별로 맥에서 걸린 시간을 확인하세요. 이 값이 작은데도 느리면 네트워크 지연입니다.
+- `ssh`를 쓰는 `output` 버튼에 `Permission denied`가 나오면 `ssh -o BatchMode=yes gpu-server true`가 비밀번호 없이 되는지 확인하세요.
+- 버튼이 느리면 로그에서 `mute: 20ms`처럼 버튼별로 맥에서 걸린 시간을 확인하세요. 이 값이 작은데도 느리면 네트워크 지연입니다.
 - 로그: `~/Library/Logs/ipad-deck.log`
 
 ## 테스트
