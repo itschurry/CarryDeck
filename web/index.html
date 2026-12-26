@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Deck">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<title>Deck</title>
+<style>
+:root{--bg:#121316;--key:#1f2126;--edge:#2c2f36;--text:#eceef2;--dim:#9a9fab;
+  --blue:#7ab0ff;--green:#6fd6a0;--amber:#f2bd63;--red:#ff8278;--gray:#b6bac4}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--bg);color:var(--text);font:500 17px/1.4 -apple-system,"Apple SD Gothic Neo",sans-serif;
+  display:flex;flex-direction:column;gap:10px;user-select:none;-webkit-user-select:none;
+  padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+#status{display:flex;align-items:center;gap:8px;min-height:24px;font-size:15px;color:var(--dim)}
+#status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--gray);flex:none}
+#status.on::before{background:var(--green)}
+#status.off::before,#status.err::before{background:var(--red)}
+#status.err{color:var(--red)}
+#status span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#deck{flex:1;min-height:0;display:grid;gap:12px;grid-auto-rows:minmax(0,1fr)}
+.key{--c:var(--gray);appearance:none;border:1px solid var(--edge);border-radius:18px;background:var(--key);
+  color:var(--text);font:inherit;padding:8px;min-width:0;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:12px;touch-action:manipulation;transition:background .12s,border-color .12s}
+.key svg{width:clamp(30px,5.5vmin,52px);height:auto;stroke:var(--c);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.key span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.key:active{background:#2b2e35}
+.key.run{border-color:var(--c);opacity:.65}
+.key.ok{border-color:var(--c);background:#2b2e35}
+.key.fail{border-color:var(--red)}
+.key.ask{border-color:var(--c);background:var(--c);color:#17181b}
+.key.ask svg{stroke:#17181b}
+.key:focus-visible,#out button:focus-visible,#login :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+#out{max-height:55%;display:flex;flex-direction:column;background:#0b0c0e;border:1px solid var(--edge);border-radius:18px;overflow:hidden}
+#out header{display:flex;align-items:center;gap:4px;padding:4px 6px 4px 16px;border-bottom:1px solid var(--edge)}
+#out h2{font-size:15px;font-weight:600;margin:0;flex:1}
+#out button,#login button{appearance:none;border:0;background:none;color:var(--blue);font:inherit;font-size:15px;min-height:44px;padding:0 12px}
+#out pre{margin:0;padding:12px 16px;overflow:auto;-webkit-overflow-scrolling:touch;font:15px/1.6 ui-monospace,Menlo,monospace;user-select:text;-webkit-user-select:text}
+#login{margin:auto;width:min(380px,100%);display:flex;flex-direction:column;gap:10px}
+#login input{font:16px ui-monospace,Menlo,monospace;color:var(--text);background:var(--key);border:1px solid var(--edge);border-radius:12px;padding:13px 14px;width:100%}
+#login button{background:var(--blue);color:#10131a;border-radius:12px;font-weight:600}
+@media (prefers-reduced-motion:reduce){.key{transition:none}}
+</style>
+</head>
+<body>
+<div id="status" role="status"><span>연결 중</span></div>
+<main id="deck"></main>
+<section id="out" hidden>
+  <header><h2></h2><button id="again">새로고침</button><button id="close">닫기</button></header>
+  <pre></pre>
+</section>
+<form id="login" hidden>
+  <label for="tok">접속 토큰</label>
+  <input id="tok" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <button>연결</button>
+</form>
+<script>
+const ICONS={
+  terminal:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9l3 3-3 3M13 15h4"/>',
+  code:'<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/>',
+  spark:'<path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/>',
+  server:'<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/>',
+  panes:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 4v16M12 12h9"/>',
+  box:'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>',
+  chip:'<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="10" y="10" width="4" height="4"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
+  mute:'<path d="M11 5L6.5 9H3v6h3.5l4.5 4zM16 9.5l5 5M21 9.5l-5 5"/>',
+  play:'<path d="M4 5l9 7-9 7zM17 5v14M21 5v14"/>',
+  capture:'<path d="M3 8V5a2 2 0 012-2h3M16 3h3a2 2 0 012 2v3M21 16v3a2 2 0 01-2 2h-3M8 21H5a2 2 0 01-2-2v-3"/><circle cx="12" cy="12" r="3.5"/>',
+  lock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 018 0V11"/>',
+  key:'<rect x="4" y="4" width="16" height="16" rx="4"/>'
+};
+const $=s=>document.querySelector(s);
+const deck=$('#deck'),out=$('#out'),login=$('#login'),statusEl=$('#status');
+let version='',timer=0,shown=null,store={};
+const save=t=>{store.t=t;try{localStorage.setItem('token',t)}catch(e){}};
+const saved=()=>{try{return localStorage.getItem('token')||store.t||''}catch(e){return store.t||''}};
+// 주소의 #token= 값은 서버로 전송되지 않습니다. 홈 화면 앱은 Safari와 저장소가 달라서 주소에 그대로 둡니다.
+const fromHash=new URLSearchParams(location.hash.slice(1)).get('token');
+let token=fromHash||saved();
+
+function say(text,cls){statusEl.className=cls;statusEl.firstElementChild.textContent=text}
+function note(text){say(text,'err');clearTimeout(timer);timer=setTimeout(()=>{timer=0;sync()},5000)}
+
+async function api(path,method='GET'){
+  let r;
+  const ctl=new AbortController(),limit=setTimeout(()=>ctl.abort(),25000);
+  try{r=await fetch(path,{method,headers:{Authorization:'Bearer '+token},signal:ctl.signal})}
+  catch(e){throw Object.assign(new Error('맥에 연결할 수 없습니다'),{offline:true})}
+  finally{clearTimeout(limit)}
+  const body=await r.json().catch(()=>({}));
+  if(r.status===401)throw Object.assign(new Error(body.error),{auth:true});
+  if(!r.ok)throw new Error(body.error||'오류 '+r.status);
+  return body;
+}
+function askToken(){deck.hidden=true;out.hidden=true;login.hidden=false;version='';say('토큰을 입력해 주세요','off')}
+
+async function sync(){
+  if(!token)return askToken();
+  try{
+    const c=await api('/api/config');
+    save(token);login.hidden=true;deck.hidden=false;
+    if(c.version!==version){version=c.version;draw(c)}
+    if(!timer)say('연결됨','on');
+  }catch(e){if(e.auth)askToken();else if(!timer)say(e.message,e.offline?'off':'err')}
+}
+function draw(c){
+  deck.dataset.cols=c.columns;layout();
+  deck.replaceChildren(...c.buttons.map(b=>{
+    const el=document.createElement('button');
+    el.className='key';el.style.setProperty('--c',`var(--${b.color},var(--gray))`);
+    el.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[b.icon]||ICONS.key}</svg><span></span>`;
+    el.lastChild.textContent=b.label;
+    el.onclick=()=>press(b,el);
+    return el;
+  }));
+}
+// 세로로 들면 한 줄에 한 칸을 줄입니다.
+function layout(){
+  const n=+deck.dataset.cols||4;
+  deck.style.gridTemplateColumns=`repeat(${innerHeight>innerWidth?Math.max(2,n-1):n},minmax(0,1fr))`;
+}
+function unask(el,b){el.classList.remove('ask');el.lastChild.textContent=b.label;clearTimeout(el.askTimer)}
+
+async function press(b,el){
+  if(el.classList.contains('run'))return;
+  if(b.confirm&&!el.classList.contains('ask')){
+    el.classList.add('ask');el.lastChild.textContent='한 번 더';
+    el.askTimer=setTimeout(()=>unask(el,b),2500);return;
+  }
+  unask(el,b);el.classList.add('run');
+  let result='ok';
+  try{
+    const r=await api('/api/press/'+b.id,'POST');
+    if(b.output){shown=[b,el];$('#out h2').textContent=b.label;$('#out pre').textContent=r.output;out.hidden=false}
+  }catch(e){result='fail';if(e.auth)askToken();else note(`${b.label}: ${e.message}`)}
+  el.classList.remove('run');el.classList.add(result);
+  setTimeout(()=>el.classList.remove(result),result==='ok'?250:1500);
+}
+$('#close').onclick=()=>{out.hidden=true};
+$('#again').onclick=()=>shown&&press(...shown);
+login.onsubmit=e=>{e.preventDefault();token=$('#tok').value.trim();sync()};
+addEventListener('resize',layout);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+setInterval(()=>{if(!document.hidden&&login.hidden)sync()},10000);
+sync();
+</script>
+</body>
+</html>
