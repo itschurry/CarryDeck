@@ -1,4 +1,5 @@
 """맥 기능은 실행하지 않고 설정, 인증, 버튼 처리만 확인합니다."""
+import http.client
 import json
 import os
 import sys
@@ -52,6 +53,44 @@ class ConfigTest(unittest.TestCase):
             self.assertFalse(server.is_allowed(ip), ip)
 
 
+class HelperTest(unittest.TestCase):
+    def setUp(self):
+        # osascript 대신 같은 규칙으로 답하는 가짜 도우미를 씁니다.
+        fake = Path(tempfile.mkdtemp()) / "osascript"
+        fake.write_text(f"#!{sys.executable}\n" + """
+import os, sys
+print("ready", flush=True)
+for line in sys.stdin:
+    line = line.strip()
+    if line == "die":
+        sys.exit()
+    print("err NO_ACCESSIBILITY" if line == "playpause" else "ok", flush=True)
+""")
+        fake.chmod(0o700)
+        self.old, server.OSASCRIPT = server.OSASCRIPT, str(fake)
+        self.helper = server.Helper()
+
+    def tearDown(self):
+        self.helper._stop()
+        server.OSASCRIPT = self.old
+
+    def test_reuse_and_recover(self):
+        self.helper.send("mute")
+        pid = self.helper.proc.pid
+        self.helper.send("key 1 0")
+        self.assertEqual(self.helper.proc.pid, pid)
+        with self.assertRaisesRegex(server.DeckError, "손쉬운 사용"):
+            self.helper.send("playpause")
+        self.helper.send("mute")
+        with self.assertRaises(server.DeckError):
+            self.helper.send("die")
+        self.helper.send("mute")
+
+    def test_share_ssh(self):
+        self.assertEqual(server.share_ssh(["echo", "a"]), ["echo", "a"])
+        self.assertEqual(server.share_ssh(["ssh", "h", "ls"])[-2:], ["h", "ls"])
+
+
 class HttpTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -92,6 +131,22 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(self.call("/api/press/bad", "POST")[0], 500)
         self.assertEqual(self.call("/api/press/none", "POST")[0], 404)
         self.assertEqual(self.call("/api/press/echo")[0], 404)
+
+    def test_keep_alive(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.httpd.server_port)
+        auth = {"Authorization": f"Bearer {server.Handler.token}"}
+        conn.request("GET", "/api/config", headers=auth)
+        conn.getresponse().read()
+        sock = conn.sock
+        self.assertIsNotNone(sock)
+        conn.request("POST", "/api/press/echo", headers=auth)
+        self.assertEqual(conn.getresponse().read()[:11], b'{"ok": true')
+        self.assertIs(conn.sock, sock)
+        conn.request("POST", "/api/press/echo", body=b"x", headers=auth)
+        r = conn.getresponse()
+        r.read()
+        self.assertEqual(r.status, 400)
+        conn.close()
 
     def test_static(self):
         self.assertEqual(self.call("/")[0], 200)

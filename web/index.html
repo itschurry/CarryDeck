@@ -148,6 +148,8 @@ $('#close').onclick=()=>{out.hidden=true};
 $('#again').onclick=()=>shown&&press(...shown);
 login.onsubmit=e=>{e.preventDefault();token=$('#tok').value.trim();sync()};
 addEventListener('resize',layout);
+// iPadOS Safari는 이 리스너가 있어야 손을 대는 순간 눌림 표시가 나옵니다.
+document.addEventListener('touchstart',()=>{},{passive:true});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
 setInterval(()=>{if(!document.hidden&&login.hidden)sync()},10000);
 sync();

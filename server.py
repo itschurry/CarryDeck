@@ -12,10 +12,13 @@ import ipaddress
 import json
 import os
 import secrets
+import select
 import shlex
 import subprocess
 import sys
+import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -42,6 +45,7 @@ STATIC = {
 ACTION_TYPES = ("app", "url", "key", "shell", "output", "terminal", "system")
 SYSTEM_ACTIONS = ("mute", "playpause", "screenshot", "lock")
 TIMEOUT = 20
+OSASCRIPT = "/usr/bin/osascript"
 MAX_OUTPUT = 20000
 
 # 키 이름을 macOS 가상 키 코드로 바꾸는 표입니다(ANSI 배열 기준).
@@ -60,13 +64,59 @@ KEYCODES = {
 }
 MODIFIERS = {"shift": 1 << 17, "ctrl": 1 << 18, "opt": 1 << 19, "cmd": 1 << 20}
 
-# 손쉬운 사용 권한이 없으면 macOS 허용 창을 띄우고 오류를 냅니다.
-JXA_TRUST = """
+# 미리 켜 두는 도우미입니다. 누를 때마다 osascript를 새로 켜면 그만큼 늦어집니다.
+# 손쉬운 사용 권한이 없으면 macOS 허용 창을 띄우고 오류를 돌려줍니다.
+JXA_HELPER = r"""
 ObjC.import('Cocoa');
 ObjC.import('ApplicationServices');
 ObjC.bindFunction('AXIsProcessTrustedWithOptions', ['bool', ['id']]);
-if (!$.AXIsProcessTrustedWithOptions($({AXTrustedCheckOptionPrompt: true})))
-  throw new Error('NO_ACCESSIBILITY');
+const app = Application.currentApplication();
+app.includeStandardAdditions = true;
+const input = $.NSFileHandle.fileHandleWithStandardInput;
+const output = $.NSFileHandle.fileHandleWithStandardOutput;
+function send(text) {
+  output.writeData($(text + '\n').dataUsingEncoding(4));
+}
+function needTrust() {
+  if (!$.AXIsProcessTrustedWithOptions($({AXTrustedCheckOptionPrompt: true})))
+    throw new Error('NO_ACCESSIBILITY');
+}
+function pressKey(code, flags) {
+  needTrust();
+  for (const down of [true, false]) {
+    const ev = $.CGEventCreateKeyboardEvent($(), code, down);
+    $.CGEventSetFlags(ev, flags);
+    $.CGEventPost(0, ev);
+  }
+}
+function playPause() {
+  needTrust();
+  // 16은 키보드의 재생/정지 키(NX_KEYTYPE_PLAY)입니다.
+  for (const state of [0xa, 0xb]) {
+    const ev = $.NSEvent.otherEventWithTypeLocationModifierFlagsTimestampWindowNumberContextSubtypeData1Data2(
+      14, {x: 0, y: 0}, state << 8, 0, 0, $(), 8, (16 << 16) | (state << 8), -1);
+    $.CGEventPost(0, ev.CGEvent);
+  }
+}
+function mute() {
+  app.setVolume(null, {outputMuted: !app.getVolumeSettings().outputMuted});
+}
+send('ready');
+while (true) {
+  const data = input.availableData;
+  if (Number(data.length) === 0) break;
+  const line = ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, 4)).trim();
+  const [name, code, flags] = line.split(' ');
+  try {
+    if (name === 'mute') mute();
+    else if (name === 'playpause') playPause();
+    else if (name === 'key') pressKey(Number(code), Number(flags));
+    else throw new Error('unknown command');
+    send('ok');
+  } catch (e) {
+    send('err ' + String(e.message || e).replace(/\s+/g, ' '));
+  }
+}
 """
 
 
@@ -138,48 +188,107 @@ def public_config(cfg):
 
 
 def run(args):
-    try:
-        p = subprocess.run(
-            args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, timeout=TIMEOUT,
-        )
-    except FileNotFoundError as exc:
-        raise DeckError(f"명령을 찾지 못했습니다: {args[0]}") from exc
-    except subprocess.TimeoutExpired as exc:
-        raise DeckError(f"{TIMEOUT}초 안에 끝나지 않았습니다") from exc
-    out = p.stdout.decode("utf-8", "replace")
-    err = p.stderr.decode("utf-8", "replace").strip()
-    if p.returncode != 0:
-        if "NO_ACCESSIBILITY" in err:
-            raise DeckError("맥에서 손쉬운 사용 권한을 허용해 주세요")
-        raise DeckError((err or out.strip() or f"종료 코드 {p.returncode}")[-400:])
-    return out[:MAX_OUTPUT]
+    # ssh 공유 연결은 뒤에 남아 파이프를 붙잡을 수 있어서 출력을 임시 파일로 받습니다.
+    with tempfile.TemporaryFile() as out_f, tempfile.TemporaryFile() as err_f:
+        try:
+            code = subprocess.run(
+                args, stdin=subprocess.DEVNULL, stdout=out_f, stderr=err_f,
+                timeout=TIMEOUT,
+            ).returncode
+        except FileNotFoundError as exc:
+            raise DeckError(f"명령을 찾지 못했습니다: {args[0]}") from exc
+        except subprocess.TimeoutExpired as exc:
+            raise DeckError(f"{TIMEOUT}초 안에 끝나지 않았습니다") from exc
+        out_f.seek(0)
+        err_f.seek(0)
+        out = out_f.read(MAX_OUTPUT).decode("utf-8", "replace")
+        err = err_f.read(MAX_OUTPUT).decode("utf-8", "replace").strip()
+    if code != 0:
+        raise DeckError((err or out.strip() or f"종료 코드 {code}")[-400:])
+    return out
 
 
-def jxa(script):
-    return run(["/usr/bin/osascript", "-l", "JavaScript", "-e", JXA_TRUST + script])
+class Helper:
+    """미리 켜 둔 osascript에 한 줄씩 명령을 보냅니다."""
+
+    def __init__(self):
+        self.proc = None
+        self.lock = threading.Lock()
+
+    def _read_line(self, timeout):
+        fd, buf, end = self.proc.stdout.fileno(), b"", time.monotonic() + timeout
+        while not buf.endswith(b"\n"):
+            left = end - time.monotonic()
+            if left <= 0 or not select.select([fd], [], [], left)[0]:
+                raise DeckError("맥 제어 도우미가 응답하지 않습니다")
+            chunk = os.read(fd, 4096)
+            if not chunk:
+                raise DeckError("맥 제어 도우미가 종료됐습니다. 로그를 확인해 주세요")
+            buf += chunk
+        return buf.decode("utf-8", "replace").strip()
+
+    def _start(self):
+        if self.proc and self.proc.poll() is None:
+            return
+        self._stop()
+        try:
+            self.proc = subprocess.Popen(
+                [OSASCRIPT, "-l", "JavaScript", "-e", JXA_HELPER],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+        except OSError as exc:
+            raise DeckError(f"osascript를 켜지 못했습니다: {exc}") from exc
+        self._read_line(10)
+
+    def _stop(self):
+        if self.proc:
+            self.proc.kill()
+            self.proc.wait()
+            self.proc.stdin.close()
+            self.proc.stdout.close()
+            self.proc = None
+
+    def warm_up(self):
+        with self.lock:
+            try:
+                self._start()
+            except DeckError as exc:
+                self._stop()
+                print(f"도우미 시작 실패: {exc}", file=sys.stderr, flush=True)
+
+    def send(self, command):
+        with self.lock:
+            try:
+                self._start()
+                self.proc.stdin.write(command.encode() + b"\n")
+                reply = self._read_line(5)
+            except (DeckError, OSError) as exc:
+                # 토글이 두 번 실행될 수 있어서 자동으로 다시 보내지 않습니다.
+                self._stop()
+                raise exc if isinstance(exc, DeckError) else DeckError(str(exc))
+            if reply == "ok":
+                return
+            # 권한을 허용한 뒤에 새 상태로 시작하도록 다시 켭니다.
+            self._stop()
+        if "NO_ACCESSIBILITY" in reply:
+            raise DeckError("맥의 시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용에서 허용해 주세요")
+        raise DeckError(reply[4:])
+
+
+HELPER = Helper()
 
 
 def press_key(combo):
     code, flags = parse_key(combo)
-    jxa(f"""
-for (const down of [true, false]) {{
-  const ev = $.CGEventCreateKeyboardEvent($(), {code}, down);
-  $.CGEventSetFlags(ev, {flags});
-  $.CGEventPost(0, ev);
-}}
-""")
+    HELPER.send(f"key {code} {flags}")
 
 
-def media_play_pause():
-    # 16은 키보드의 재생/정지 키(NX_KEYTYPE_PLAY)입니다.
-    jxa("""
-for (const state of [0xa, 0xb]) {
-  const ev = $.NSEvent.otherEventWithTypeLocationModifierFlagsTimestampWindowNumberContextSubtypeData1Data2(
-    14, {x: 0, y: 0}, state << 8, 0, 0, $(), 8, (16 << 16) | (state << 8), -1);
-  $.CGEventPost(0, ev.CGEvent);
-}
-""")
+def share_ssh(args):
+    """ssh 연결을 10분 동안 유지해서 두 번째부터 접속 시간을 없앱니다."""
+    if args[0] != "ssh":
+        return args
+    return ["ssh", "-o", "ControlMaster=auto", "-o", "ControlPath=~/.ssh/deck-%C",
+            "-o", "ControlPersist=10m", "-o", "ServerAliveInterval=15",
+            "-o", "ServerAliveCountMax=2", *args[1:]]
 
 
 def lock_screen():
@@ -217,14 +326,13 @@ def execute(button, cfg):
     elif kind == "shell":
         run(value)
     elif kind == "output":
-        return run(value).rstrip() or "(출력 없음)"
+        return run(share_ssh(value)).rstrip() or "(출력 없음)"
     elif kind == "terminal":
         open_terminal(button["id"], value)
     elif value == "mute":
-        run(["/usr/bin/osascript", "-e",
-             "set volume output muted not (output muted of (get volume settings))"])
+        HELPER.send("mute")
     elif value == "playpause":
-        media_play_pause()
+        HELPER.send("playpause")
     elif value == "screenshot":
         run(["/usr/bin/open", "-a", "Screenshot"])
     elif value == "lock":
@@ -254,7 +362,11 @@ def is_allowed(ip):
 class Handler(BaseHTTPRequestHandler):
     server_version = "ipad-deck"
     sys_version = ""
-    timeout = 10
+    # 연결을 유지하고 응답을 한 번에 보내서 누를 때의 지연을 줄입니다.
+    protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True
+    wbufsize = 65536
+    timeout = 75
     config_path = ROOT / "config.json"
     token = ""
     busy = set()
@@ -304,6 +416,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed() or not self.authorized():
             return
+        if self.headers.get("Content-Length", "0") != "0" or self.headers.get("Transfer-Encoding"):
+            self.close_connection = True
+            self.reply(400, {"error": "본문은 받지 않습니다"})
+            return
         prefix = "/api/press/"
         if not self.path.startswith(prefix):
             self.reply(404, {"error": "없는 주소입니다"})
@@ -320,9 +436,12 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(409, {"error": "아직 실행 중입니다"})
                     return
                 self.busy.add(bid)
+            started = time.monotonic()
             try:
                 output = execute(button, cfg)
             finally:
+                ms = (time.monotonic() - started) * 1000
+                print(f"{bid}: {ms:.0f}ms", file=sys.stderr, flush=True)
                 with self.busy_lock:
                     self.busy.discard(bid)
             self.reply(200, {"ok": True, "output": output})
@@ -359,6 +478,7 @@ def main():
         return
     Handler.token = load_token()
     Handler.config_path = Path(args.config)
+    threading.Thread(target=HELPER.warm_up, daemon=True).start()
     httpd = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"ipad-deck 실행 중: 포트 {args.port}", file=sys.stderr, flush=True)
     httpd.serve_forever()
