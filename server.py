@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""ipad-deck: 아이패드 버튼으로 맥을 제어하는 서버입니다.
-
-config.json에 등록된 버튼만 실행합니다. 아이패드는 버튼 id만 보낼 수 있고,
-명령어 자체는 보낼 수 없습니다. macOS 기본 python3(3.9 이상)만 있으면 됩니다.
-"""
+"""데스크톱 앱과 모바일 버튼판을 연결합니다. 클라이언트는 등록된 버튼 ID만 보냅니다."""
 import argparse
 import ctypes
 import hashlib
 import hmac
+import html
 import ipaddress
 import json
 import os
+import re
 import secrets
 import select
 import socket
@@ -19,14 +17,23 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote
+from socketserver import TCPServer
+from urllib.parse import unquote, urljoin, urlparse
+
+import windows_actions
 
 ROOT = Path(__file__).resolve().parent
-STATE_DIR = Path(
-    os.environ.get("IPAD_DECK_STATE", "~/Library/Application Support/ipad-deck")
-).expanduser()
+WINDOWS = sys.platform == "win32"
+DEFAULT_CONFIG = ROOT / ("config.windows.json" if WINDOWS else "config.json")
+if WINDOWS:
+    _base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local"))
+else:
+    _base = Path.home() / "Library/Application Support"
+STATE_DIR = Path(os.environ.get("IPAD_DECK_STATE", _base / "ipad-deck")).expanduser()
 
 # 접속을 허용하는 대역입니다. 공인 IP에서 온 요청은 토큰이 맞아도 거절합니다.
 ALLOWED_NETS = [
@@ -52,6 +59,53 @@ CARRYSHELL_SOCK = Path(os.environ.get(
 )).expanduser()
 CARRYSHELL_WAIT = 15
 MAX_OUTPUT = 20000
+MAX_ICON_BYTES = 1_000_000
+ICON_MISS_TTL = 60
+ICON_TYPES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".webp": "image/webp",
+}
+ICON_UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
+)
+
+# macOS NSWorkspace를 통해 .app 번들의 공식 아이콘을 256px PNG로 추출합니다.
+JXA_ICON = r"""
+ObjC.import('AppKit');
+function run(argv) {
+  const name = argv[0];
+  const out = argv[1];
+  const ws = $.NSWorkspace.sharedWorkspace;
+  const path = ws.fullPathForApplication($(name));
+  if (!path || path.isNil()) return 'not_found';
+  const icon = ws.iconForFile(path);
+  const size = 256;
+  const rep = $.NSBitmapImageRep.alloc.initWithBitmapDataPlanesPixelsWidePixelsHighBitsPerSampleSamplesPerPixelHasAlphaIsPlanarColorSpaceNameBytesPerRowBitsPerPixel(
+    null, size, size, 8, 4, true, false, $.NSCalibratedRGBColorSpace, 0, 0
+  );
+  rep.size = { width: size, height: size };
+  $.NSGraphicsContext.saveGraphicsState;
+  const ctx = $.NSGraphicsContext.graphicsContextWithBitmapImageRep(rep);
+  ctx.imageInterpolation = $.NSImageInterpolationHigh;
+  $.NSGraphicsContext.setCurrentContext(ctx);
+  icon.drawInRectFromRectOperationFraction(
+    { origin: { x: 0, y: 0 }, size: { width: size, height: size } },
+    { origin: { x: 0, y: 0 }, size: { width: 0, height: 0 } },
+    $.NSCompositingOperationSourceOver,
+    1.0
+  );
+  $.NSGraphicsContext.restoreGraphicsState;
+  const data = rep.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $({}));
+  if (!data || data.isNil()) return 'err';
+  data.writeToFileAtomically($(out), true);
+  return 'ok';
+}
+"""
+
+_ICON_LOCK = threading.Lock()
+_ICON_MISS = {}
 
 # 키 이름을 macOS 가상 키 코드로 바꾸는 표입니다(ANSI 배열 기준).
 KEYCODES = {
@@ -70,7 +124,7 @@ KEYCODES = {
 MODIFIERS = {"shift": 1 << 17, "ctrl": 1 << 18, "opt": 1 << 19, "cmd": 1 << 20}
 
 # 미리 켜 두는 도우미입니다. 누를 때마다 osascript를 새로 켜면 그만큼 늦어집니다.
-# 손쉬운 사용 권한이 없으면 macOS 허용 창을 띄우고 오류를 돌려줍니다.
+# 키 입력 권한이 없으면 macOS에 권한을 요청하고 오류를 돌려줍니다.
 JXA_HELPER = r"""
 ObjC.import('Cocoa');
 ObjC.import('ApplicationServices');
@@ -131,6 +185,11 @@ class DeckError(Exception):
 
 def parse_key(combo):
     """'cmd+shift+p'를 (키 코드, 보조키 플래그)로 바꿉니다."""
+    if WINDOWS:
+        try:
+            return windows_actions.parse_key(combo)
+        except KeyError as exc:
+            raise DeckError(f"모르는 키입니다: {exc.args[0]}") from exc
     *mods, key = [p.strip().lower() for p in combo.split("+")]
     if key not in KEYCODES:
         raise DeckError(f"모르는 키입니다: {key}")
@@ -184,10 +243,12 @@ def public_config(cfg):
             "confirm": bool(b.get("confirm")),
             "newRow": bool(b.get("newRow")),
             "output": b["type"] == "output",
+            "iconKind": b["type"] if b["type"] in ("app", "url") else None,
         }
         for b in cfg["buttons"]
     ]
     data = {"columns": int(cfg.get("columns", 4)), "buttons": buttons}
+    data["supportsProjects"] = not WINDOWS
     raw = json.dumps(data, sort_keys=True).encode()
     data["version"] = hashlib.sha256(raw).hexdigest()[:12]
     return data
@@ -199,7 +260,7 @@ def run(args):
         try:
             code = subprocess.run(
                 args, stdin=subprocess.DEVNULL, stdout=out_f, stderr=err_f,
-                timeout=TIMEOUT,
+                timeout=TIMEOUT, creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0,
             ).returncode
         except FileNotFoundError as exc:
             raise DeckError(f"명령을 찾지 못했습니다: {args[0]}") from exc
@@ -276,7 +337,8 @@ class Helper:
             # 권한을 허용한 뒤에 새 상태로 시작하도록 다시 켭니다.
             self._stop()
         if "NO_ACCESSIBILITY" in reply:
-            raise DeckError("맥의 시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용에서 허용해 주세요")
+            raise DeckError("맥의 시스템 설정 > 개인정보 보호 및 보안 > 시스템 및 앱 보호 기능 오버라이드"
+                            "(이전 버전은 손쉬운 사용)에서 iPad Deck의 키 입력 권한을 확인해 주세요")
         raise DeckError(reply[4:])
 
 
@@ -290,11 +352,26 @@ def press_key(combo):
 
 def share_ssh(args):
     """ssh 연결을 10분 동안 유지해서 두 번째부터 접속 시간을 없앱니다."""
-    if args[0] != "ssh":
+    if WINDOWS or args[0] != "ssh":
         return args
     return ["ssh", "-o", "ControlMaster=auto", "-o", "ControlPath=~/.ssh/deck-%C",
             "-o", "ControlPersist=10m", "-o", "ServerAliveInterval=15",
             "-o", "ServerAliveCountMax=2", *args[1:]]
+
+
+def play_pause():
+    # macOS 27에서는 합성 미디어 키를 보내도 플레이어가 받지 못할 수 있습니다.
+    # 비공개 MediaRemote API가 없는 경우에만 기존 키 입력 방식으로 대체합니다.
+    try:
+        media = ctypes.CDLL("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote")
+        send = media.MRMediaRemoteSendCommand
+    except (OSError, AttributeError):
+        HELPER.send("playpause")
+        return
+    send.argtypes = (ctypes.c_uint32, ctypes.c_void_p)
+    send.restype = ctypes.c_bool
+    if not send(2, None):  # kMRTogglePlayPause
+        raise DeckError("재생/정지 명령을 보내지 못했습니다. 맥에서 미디어를 먼저 재생해 주세요")
 
 
 def lock_screen():
@@ -364,6 +441,11 @@ def execute(button, cfg):
     if isinstance(value, list):
         server = str(cfg.get("server", ""))
         value = [v.replace("{server}", server) for v in value]
+    if WINDOWS and kind not in ("shell", "output"):
+        try:
+            return windows_actions.execute(kind, value)
+        except OSError as exc:
+            raise DeckError(f"Windows에서 실행하지 못했습니다: {exc}") from exc
     if kind == "app":
         run(["/usr/bin/open", "-a", value])
     elif kind == "url":
@@ -377,12 +459,171 @@ def execute(button, cfg):
     elif value == "mute":
         HELPER.send("mute")
     elif value == "playpause":
-        HELPER.send("playpause")
+        play_pause()
     elif value == "screenshot":
         run(["/usr/bin/open", "-a", "Screenshot"])
     elif value == "lock":
         lock_screen()
     return None
+
+
+def detect_image_ext(data):
+    """신뢰할 수 있는 래스터 이미지(PNG/JPEG/WebP)의 확장자를 판별합니다."""
+    if len(data) < 64:
+        return None
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
+
+def extract_app_icon(app_name, dest):
+    """설치된 macOS 앱의 공식 아이콘을 PNG 파일로 저장합니다."""
+    if WINDOWS:
+        return None
+    tmp = dest.with_name(f".{dest.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        proc = subprocess.run(
+            [OSASCRIPT, "-l", "JavaScript", "-e", JXA_ICON, app_name, str(tmp)],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
+        )
+        if proc.returncode == 0 and proc.stdout.strip() == "ok" and tmp.exists():
+            data = tmp.read_bytes()
+            if detect_image_ext(data) == ".png":
+                tmp.replace(dest)
+                return data, "image/png"
+    except (OSError, subprocess.SubprocessError):
+        pass
+    finally:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+    return None
+
+
+def _icon_candidates(url):
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return []
+    host = parsed.hostname
+    headers = {"User-Agent": ICON_UA}
+    found = []
+    try:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            page = resp.read(120_000).decode("utf-8", "ignore")
+            final_url = resp.geturl()
+        for tag in re.findall(r"<link\b[^>]+>", page, re.I):
+            rel_m = re.search(r"""rel\s*=\s*["']([^"']+)["']""", tag, re.I)
+            href_m = re.search(r"""href\s*=\s*["']([^"']+)["']""", tag, re.I)
+            if not (rel_m and href_m):
+                continue
+            rel = rel_m.group(1).lower()
+            if "icon" not in rel:
+                continue
+            sizes_m = re.search(r"""sizes\s*=\s*["'](\d+)x\d+["']""", tag, re.I)
+            size = int(sizes_m.group(1)) if sizes_m else (180 if "apple-touch" in rel else 64)
+            prio = (2 if "apple-touch" in rel else 1, size)
+            found.append((prio, urljoin(final_url, html.unescape(href_m.group(1)))))
+    except (OSError, urllib.error.URLError, ValueError):
+        pass
+    found.sort(key=lambda item: item[0], reverse=True)
+    urls = [u for _, u in found]
+    urls.append(f"https://{host}/apple-touch-icon.png")
+    urls.append(f"https://www.google.com/s2/favicons?domain={host}&sz=256")
+    return urls
+
+
+def fetch_url_icon(url, stem):
+    """웹 사이트의 공식 고해상도 아이콘을 내려받아 캐시에 저장합니다."""
+    headers = {"User-Agent": ICON_UA}
+    for icon_url in _icon_candidates(url):
+        if urlparse(icon_url).scheme not in ("http", "https"):
+            continue
+        try:
+            req = urllib.request.Request(icon_url, headers=headers)
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                data = resp.read(MAX_ICON_BYTES + 1)
+        except (OSError, urllib.error.URLError, ValueError):
+            continue
+        if len(data) > MAX_ICON_BYTES:
+            continue
+        ext = detect_image_ext(data)
+        if not ext:
+            continue
+        dest = stem.with_suffix(ext)
+        tmp = dest.with_name(f".{dest.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+        try:
+            tmp.write_bytes(data)
+            tmp.replace(dest)
+        except OSError:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+        return data, ICON_TYPES[ext]
+    return None
+
+
+def get_button_icon(button):
+    """app/url 버튼의 공식 아이콘을 캐시에서 읽거나 추출해 (bytes, content_type)로 돌려줍니다."""
+    kind, value = button.get("type"), button.get("value")
+    if kind not in ("app", "url") or not isinstance(value, str) or not value:
+        return None
+    cache_key = hashlib.sha256(f"{kind}:{value}".encode()).hexdigest()[:24]
+    cache_dir = STATE_DIR / "icons"
+    for ext, ctype in ICON_TYPES.items():
+        path = cache_dir / f"{cache_key}{ext}"
+        if path.exists():
+            try:
+                return path.read_bytes(), ctype
+            except OSError:
+                pass
+    with _ICON_LOCK:
+        for ext, ctype in ICON_TYPES.items():
+            path = cache_dir / f"{cache_key}{ext}"
+            if path.exists():
+                try:
+                    return path.read_bytes(), ctype
+                except OSError:
+                    pass
+        missed_at = _ICON_MISS.get(cache_key)
+        if missed_at is not None and time.monotonic() - missed_at < ICON_MISS_TTL:
+            return None
+        try:
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            cache_dir.chmod(0o700)
+        except OSError:
+            pass
+        stem = cache_dir / cache_key
+        result = (
+            extract_app_icon(value, stem.with_suffix(".png"))
+            if kind == "app"
+            else fetch_url_icon(value, stem)
+        )
+        if result is None:
+            _ICON_MISS[cache_key] = time.monotonic()
+        else:
+            _ICON_MISS.pop(cache_key, None)
+        return result
+
+
+def warm_icons(config_path):
+    """서버 시작 시 설정된 app/url 버튼의 공식 아이콘을 백그라운드에서 미리 캐시합니다."""
+    try:
+        cfg = load_config(config_path)
+    except DeckError:
+        return
+    for button in cfg["buttons"]:
+        if button.get("type") in ("app", "url"):
+            try:
+                get_button_icon(button)
+            except Exception:
+                pass
 
 
 def load_token():
@@ -393,7 +634,10 @@ def load_token():
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w") as f:
             f.write(secrets.token_urlsafe(24))
-    return path.read_text().strip()
+    token = path.read_text().strip()
+    if not token:
+        raise DeckError("접속 토큰 파일이 비어 있습니다")
+    return token
 
 
 def is_allowed(ip):
@@ -412,18 +656,18 @@ class Handler(BaseHTTPRequestHandler):
     disable_nagle_algorithm = True
     wbufsize = 65536
     timeout = 75
-    config_path = ROOT / "config.json"
+    config_path = DEFAULT_CONFIG
     token = ""
     busy = set()
     busy_lock = threading.Lock()
 
-    def reply(self, status, body, ctype="application/json; charset=utf-8"):
+    def reply(self, status, body, ctype="application/json; charset=utf-8", cache="no-store"):
         if not isinstance(body, bytes):
             body = json.dumps(body, ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.end_headers()
@@ -457,7 +701,28 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(500, {"error": str(exc)})
         elif self.path == "/api/projects":
             if self.authorized():
-                self.reply(200, list_projects())
+                if WINDOWS:
+                    self.reply(200, {"supportsProjects": False, "projects": []})
+                else:
+                    self.reply(200, list_projects())
+        elif self.path.startswith("/api/icon/"):
+            if self.authorized():
+                bid = unquote(self.path[len("/api/icon/"):])
+                try:
+                    cfg = load_config(self.config_path)
+                except DeckError as exc:
+                    self.reply(500, {"error": str(exc)})
+                    return
+                button = next((b for b in cfg["buttons"] if b["id"] == bid), None)
+                if button is None:
+                    self.reply(404, {"error": "없는 버튼입니다"})
+                    return
+                icon = get_button_icon(button)
+                if icon is None:
+                    self.reply(404, {"error": "아이콘을 찾지 못했습니다"})
+                    return
+                data, ctype = icon
+                self.reply(200, data, ctype, cache="private, max-age=3600")
         else:
             self.reply(404, {"error": "없는 주소입니다"})
 
@@ -469,7 +734,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error": "본문은 받지 않습니다"})
             return
         prefix = "/api/project/"
-        if self.path.startswith(prefix):
+        if not WINDOWS and self.path.startswith(prefix):
             try:
                 open_project(unquote(self.path[len(prefix):]))
                 self.reply(200, {"ok": True})
@@ -480,7 +745,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.path.startswith(prefix):
             self.reply(404, {"error": "없는 주소입니다"})
             return
-        bid = self.path[len(prefix):]
+        bid = unquote(self.path[len(prefix):])
         try:
             cfg = load_config(self.config_path)
             button = next((b for b in cfg["buttons"] if b["id"] == bid), None)
@@ -505,8 +770,9 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(500, {"error": str(exc)})
 
     def log_message(self, fmt, *args):
-        # 주기적으로 오는 상태 확인은 기록하지 않습니다.
-        if self.path_or_empty() not in ("/api/config", "/api/projects"):
+        # 주기적으로 오는 상태 확인과 아이콘 요청은 기록하지 않습니다.
+        path = self.path_or_empty()
+        if path not in ("/api/config", "/api/projects") and not path.startswith("/api/icon/"):
             sys.stderr.write(f"{self.log_date_time_string()} "
                              f"{self.client_address[0]} {fmt % args}\n")
 
@@ -514,11 +780,39 @@ class Handler(BaseHTTPRequestHandler):
         return getattr(self, "path", "") or ""
 
 
+class DeckServer(ThreadingHTTPServer):
+    # Windows에서 같은 포트를 다른 프로세스가 함께 열지 못하게 합니다.
+    allow_reuse_address = not WINDOWS
+
+    def server_bind(self):
+        if WINDOWS:
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        # HTTPServer의 역방향 DNS 조회가 오프라인에서 창 표시를 지연시킬 수 있습니다.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
+
+
+def create_server(config, host="0.0.0.0", port=8787):
+    load_config(config)
+
+    class DeckHandler(Handler):
+        config_path = Path(config)
+        token = load_token()
+
+    return DeckServer((host, port), DeckHandler)
+
+
+def warm_up(config):
+    if not WINDOWS:
+        threading.Thread(target=HELPER.warm_up, daemon=True).start()
+        threading.Thread(target=warm_icons, args=(config,), daemon=True).start()
+
+
 def main():
     ap = argparse.ArgumentParser(description="ipad-deck 서버입니다.")
     ap.add_argument("--port", type=int, default=8787)
     ap.add_argument("--host", default="0.0.0.0")
-    ap.add_argument("--config", default=str(ROOT / "config.json"))
+    ap.add_argument("--config", default=str(DEFAULT_CONFIG))
     ap.add_argument("--print-token", action="store_true", help="토큰만 출력하고 끝냅니다")
     ap.add_argument("--check", action="store_true", help="설정 파일만 검사합니다")
     args = ap.parse_args()
@@ -532,12 +826,10 @@ def main():
             sys.exit(f"설정 오류: {exc}")
         print(f"설정이 올바릅니다. 버튼 {len(cfg['buttons'])}개입니다.")
         return
-    Handler.token = load_token()
-    Handler.config_path = Path(args.config)
-    threading.Thread(target=HELPER.warm_up, daemon=True).start()
-    httpd = ThreadingHTTPServer((args.host, args.port), Handler)
-    print(f"ipad-deck 실행 중: 포트 {args.port}", file=sys.stderr, flush=True)
-    httpd.serve_forever()
+    with create_server(args.config, args.host, args.port) as httpd:
+        warm_up(args.config)
+        print(f"ipad-deck 실행 중: 포트 {args.port}", file=sys.stderr, flush=True)
+        httpd.serve_forever()
 
 
 if __name__ == "__main__":

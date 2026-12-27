@@ -1,0 +1,18 @@
+{
+  "columns": 5,
+  "buttons": [
+    {"id": "claude", "label": "Claude", "icon": "spark", "color": "blue", "type": "url", "value": "https://claude.ai/"},
+    {"id": "gemini", "label": "Gemini", "icon": "star", "color": "blue", "type": "url", "value": "https://gemini.google.com/"},
+    {"id": "explorer", "label": "파일 탐색기", "icon": "box", "color": "blue", "type": "app", "value": "explorer.exe"},
+    {"id": "chatgpt", "label": "ChatGPT", "icon": "chat", "color": "blue", "type": "url", "value": "https://chatgpt.com/"},
+    {"id": "terminal", "label": "터미널", "icon": "terminal", "color": "blue", "type": "app", "value": "cmd.exe"},
+    {"id": "browser", "label": "브라우저", "icon": "globe", "color": "blue", "type": "url", "value": "https://www.google.com/"},
+    {"id": "youtube", "label": "YouTube", "icon": "video", "color": "red", "type": "url", "value": "https://www.youtube.com"},
+    {"id": "threads", "label": "Threads", "icon": "at", "color": "gray", "type": "url", "value": "https://www.threads.com"},
+    {"id": "github", "label": "GitHub", "icon": "branch", "color": "gray", "type": "url", "value": "https://github.com"},
+    {"id": "mute", "label": "음소거", "icon": "mute", "color": "amber", "type": "system", "value": "mute", "newRow": true},
+    {"id": "playpause", "label": "재생/정지", "icon": "play", "color": "amber", "type": "system", "value": "playpause"},
+    {"id": "screenshot", "label": "화면 캡처", "icon": "capture", "color": "amber", "type": "system", "value": "screenshot"},
+    {"id": "lock", "label": "화면 잠금", "icon": "lock", "color": "red", "type": "system", "value": "lock", "confirm": true}
+  ]
+}

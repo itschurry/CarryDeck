@@ -9,7 +9,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
+from unittest.mock import patch
 from pathlib import Path
 
 os.environ["IPAD_DECK_STATE"] = tempfile.mkdtemp()
@@ -45,6 +45,7 @@ class ConfigTest(unittest.TestCase):
             with self.subTest(buttons), self.assertRaises(server.DeckError):
                 server.load_config(write({"buttons": buttons}))
 
+    @unittest.skipIf(server.WINDOWS, "macOS key codes")
     def test_key(self):
         self.assertEqual(server.parse_key("cmd+shift+p"), (35, (1 << 20) | (1 << 17)))
 
@@ -55,6 +56,7 @@ class ConfigTest(unittest.TestCase):
             self.assertFalse(server.is_allowed(ip), ip)
 
 
+@unittest.skipIf(server.WINDOWS, "macOS CarryShell")
 class CarryShellTest(unittest.TestCase):
     PROJECT = {"id": "pj_1", "name": "api", "folder": "", "detail": "srv", "open": True}
 
@@ -110,6 +112,7 @@ class CarryShellTest(unittest.TestCase):
             server.open_project("x")
 
 
+@unittest.skipIf(server.WINDOWS, "macOS osascript")
 class HelperTest(unittest.TestCase):
     def setUp(self):
         # osascript 대신 같은 규칙으로 답하는 가짜 도우미를 씁니다.
@@ -148,16 +151,67 @@ for line in sys.stdin:
         self.assertEqual(server.share_ssh(["ssh", "h", "ls"])[-2:], ["h", "ls"])
 
 
+@unittest.skipIf(server.WINDOWS, "macOS MediaRemote")
+@patch.object(server.HELPER, "send")
+@patch("server.ctypes.CDLL")
+class MediaTest(unittest.TestCase):
+    def test_toggle_once_without_key_permission(self, library, helper):
+        send = library.return_value.MRMediaRemoteSendCommand
+        send.return_value = True
+        server.execute({"type": "system", "value": "playpause"}, {})
+        send.assert_called_once_with(2, None)
+        helper.assert_not_called()
+
+    def test_rejected_command_is_not_repeated(self, library, helper):
+        send = library.return_value.MRMediaRemoteSendCommand
+        send.return_value = False
+        with self.assertRaisesRegex(server.DeckError, "재생/정지"):
+            server.play_pause()
+        send.assert_called_once_with(2, None)
+        helper.assert_not_called()
+
+    def test_key_fallback_when_unavailable(self, library, helper):
+        library.side_effect = [OSError(), object()]
+        for _ in range(2):
+            server.play_pause()
+            helper.assert_called_once_with("playpause")
+            helper.reset_mock()
+
+
+class WindowsTest(unittest.TestCase):
+    @patch.object(server, "WINDOWS", True)
+    def test_config(self):
+        cfg = server.load_config(server.ROOT / "config.windows.json")
+        self.assertEqual(len(cfg["buttons"]), 13)
+        self.assertEqual(server.parse_key("win+shift+s"), [91, 16, 83])
+        with self.assertRaises(server.DeckError):
+            server.parse_key("win+unknown")
+        self.assertEqual(server.share_ssh(["ssh", "h"]), ["ssh", "h"])
+
+    @patch.object(server, "WINDOWS", True)
+    @patch("windows_actions.press")
+    def test_media(self, press):
+        for name, keys in (("mute", [173]), ("playpause", [179]), ("screenshot", [91, 16, 83])):
+            server.execute({"type": "system", "value": name}, {})
+            press.assert_called_with(keys)
+
+    @patch.object(server, "WINDOWS", True)
+    @patch("windows_actions.os.startfile", create=True)
+    def test_launch(self, start):
+        server.execute({"type": "app", "value": "explorer.exe"}, {})
+        start.assert_called_once_with("explorer.exe")
+
+
 class HttpTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        server.Handler.token = server.load_token()
-        server.Handler.config_path = write({"server": "srv", "buttons": [
-            {"id": "echo", "type": "output", "value": ["echo", "hi {server}"]},
-            {"id": "bad", "type": "shell", "value": ["false"]},
+        config = write({"server": "srv", "buttons": [
+            {"id": "echo", "type": "output", "value": [sys.executable, "-c", "print('hi {server}')"]},
+            {"id": "bad", "type": "shell", "value": [sys.executable, "-c", "raise SystemExit(1)"]},
+            {"id": "app1", "type": "app", "value": "FakeApp"},
         ]})
-        server.Handler.log_message = lambda *a: None
-        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        cls.httpd = server.create_server(config, "127.0.0.1", 0)
+        cls.httpd.RequestHandlerClass.log_message = lambda *a: None
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
 
     @classmethod
@@ -166,7 +220,7 @@ class HttpTest(unittest.TestCase):
         cls.httpd.server_close()
 
     def call(self, path, method="GET", token=None):
-        token = server.Handler.token if token is None else token
+        token = self.httpd.RequestHandlerClass.token if token is None else token
         req = urllib.request.Request(
             f"http://127.0.0.1:{self.httpd.server_port}{path}", method=method,
             headers={"Authorization": f"Bearer {token}"})
@@ -176,6 +230,12 @@ class HttpTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             with e:
                 return e.code, e.read()
+
+    @patch.object(server, "WINDOWS", True)
+    def test_windows_projects_disabled(self):
+        self.assertFalse(json.loads(self.call("/api/config")[1])["supportsProjects"])
+        self.assertFalse(json.loads(self.call("/api/projects")[1])["supportsProjects"])
+        self.assertEqual(self.call("/api/project/abc", "POST")[0], 404)
 
     def test_auth(self):
         self.assertEqual(self.call("/api/config", token="x")[0], 401)
@@ -191,7 +251,7 @@ class HttpTest(unittest.TestCase):
 
     def test_keep_alive(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.httpd.server_port)
-        auth = {"Authorization": f"Bearer {server.Handler.token}"}
+        auth = {"Authorization": f"Bearer {self.httpd.RequestHandlerClass.token}"}
         conn.request("GET", "/api/config", headers=auth)
         conn.getresponse().read()
         sock = conn.sock
@@ -210,9 +270,42 @@ class HttpTest(unittest.TestCase):
         for p in ("/config.json", "/../server.py", "/token"):
             self.assertEqual(self.call(p)[0], 404)
 
+    @unittest.skipIf(server.WINDOWS, "POSIX file modes")
     def test_token_mode(self):
         mode = (server.STATE_DIR / "token").stat().st_mode & 0o777
         self.assertEqual(mode, 0o600)
+
+    def test_icon_endpoint(self):
+        fake_png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 80
+        old_extract = server.extract_app_icon
+        calls = []
+
+        def fake_extract(name, dest):
+            calls.append(name)
+            dest.write_bytes(fake_png)
+            return fake_png, "image/png"
+
+        server.extract_app_icon = fake_extract
+        server._ICON_MISS.clear()
+        try:
+            self.assertEqual(self.call("/api/icon/app1", token="x")[0], 401)
+            self.assertEqual(self.call("/api/icon/echo")[0], 404)
+            self.assertEqual(self.call("/api/icon/missing")[0], 404)
+            status, body = self.call("/api/icon/app1")
+            self.assertEqual((status, body), (200, fake_png))
+            # 두 번째 요청은 디스크 캐시를 써서 추출 함수를 다시 부르지 않습니다.
+            status2, body2 = self.call("/api/icon/app1")
+            self.assertEqual((status2, body2), (200, fake_png))
+            self.assertEqual(calls, ["FakeApp"])
+        finally:
+            server.extract_app_icon = old_extract
+
+    def test_detect_image_ext(self):
+        self.assertEqual(server.detect_image_ext(b"\x89PNG\r\n\x1a\n" + b"0" * 64), ".png")
+        self.assertEqual(server.detect_image_ext(b"\xff\xd8\xff" + b"0" * 64), ".jpg")
+        self.assertEqual(server.detect_image_ext(b"RIFF1234WEBP" + b"0" * 64), ".webp")
+        self.assertIsNone(server.detect_image_ext(b"<svg></svg>" + b" " * 80))
+        self.assertIsNone(server.detect_image_ext(b"short"))
 
 
 if __name__ == "__main__":
