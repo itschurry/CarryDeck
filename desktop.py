@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QPushButton, QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
+import editor
 import server
 
 CONFIG = server.STATE_DIR / "config.json"
@@ -213,8 +214,9 @@ class DeckWindow(QWidget):
         super().showEvent(event)
 
     def open_config(self):
-        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(CONFIG))):
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(CONFIG.parent)))
+        dialog = editor.ButtonEditorDialog(CONFIG, self)
+        dialog.exec()
+        dialog.deleteLater()
 
     def refresh(self):
         options = addresses()
@@ -293,7 +295,7 @@ def main():
     except (server.DeckError, OSError) as exc:
         message = str(exc)
         if isinstance(exc, OSError) and exc.errno in (errno.EADDRINUSE, 10048, 10013):
-            message = "8787 포트를 사용할 수 없습니다. 이미 실행 중인 Deck 창이나 이전 서버를 확인하세요."
+            message = f"{server.DEFAULT_PORT} 포트를 사용할 수 없습니다. 이미 실행 중인 Deck 창이나 이전 서버를 확인하세요."
         QMessageBox.critical(None, "Deck을 열 수 없습니다", f"{message}\n\n설정 파일  {CONFIG}")
         return 1
     with httpd:

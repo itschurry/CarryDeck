@@ -49,6 +49,21 @@ class ConfigTest(unittest.TestCase):
     def test_key(self):
         self.assertEqual(server.parse_key("cmd+shift+p"), (35, (1 << 20) | (1 << 17)))
 
+    def test_profiles_and_version(self):
+        button = {"id": "site", "type": "url", "value": "https://one.example", "folder": "개발"}
+        cfg = {"buttons": [], "profiles": {"업무": [button]}}
+        data = server.public_config(server.validate_config(cfg))
+        self.assertEqual(data["profiles"], ["기본", "업무"])
+        self.assertEqual(data["buttons"][0]["folder"], "개발")
+        self.assertNotIn("one.example", json.dumps(data))
+        button["value"] = "https://two.example"
+        self.assertNotEqual(data["version"], server.config_version(cfg))
+        for extra in ({"기본": []}, {"": []}, {"작업": "x"}, {"작업": [button]}):
+            with self.assertRaises(server.DeckError):
+                server.validate_config({"buttons": [button], "profiles": extra})
+        with self.assertRaises(server.DeckError):
+            server.validate_config({"buttons": [{**button, "label": 123}]})
+
     def test_networks(self):
         for ip in ("127.0.0.1", "192.168.0.5", "192.168.75.9", "100.100.1.2"):
             self.assertTrue(server.is_allowed(ip), ip)
@@ -124,7 +139,10 @@ for line in sys.stdin:
     line = line.strip()
     if line == "die":
         sys.exit()
-    print("err NO_ACCESSIBILITY" if line == "playpause" else "ok", flush=True)
+    if line == "browser":
+        print("ok /Applications/Safari.app", flush=True)
+    else:
+        print("err NO_ACCESSIBILITY" if line == "playpause" else "ok", flush=True)
 """)
         fake.chmod(0o700)
         self.old, server.OSASCRIPT = server.OSASCRIPT, str(fake)
@@ -145,6 +163,7 @@ for line in sys.stdin:
         with self.assertRaises(server.DeckError):
             self.helper.send("die")
         self.helper.send("mute")
+        self.assertEqual(self.helper.send("browser"), "/Applications/Safari.app")
 
     def test_share_ssh(self):
         self.assertEqual(server.share_ssh(["echo", "a"]), ["echo", "a"])
@@ -178,6 +197,23 @@ class MediaTest(unittest.TestCase):
             helper.reset_mock()
 
 
+@unittest.skipIf(server.WINDOWS, "macOS default browser")
+class DefaultBrowserTest(unittest.TestCase):
+    @patch("server.run")
+    @patch.object(server.HELPER, "send", return_value="/System/Applications/Safari.app")
+    def test_opens_default_browser_app(self, helper_send, run):
+        server.execute({"type": "system", "value": "browser"}, {})
+        helper_send.assert_called_once_with("browser")
+        run.assert_called_once_with(["/usr/bin/open", "-a", "/System/Applications/Safari.app"])
+
+    @patch("server.run")
+    @patch.object(server.HELPER, "send", return_value="")
+    def test_missing_default_browser_raises(self, helper_send, run):
+        with self.assertRaisesRegex(server.DeckError, "기본 브라우저"):
+            server.execute({"type": "system", "value": "browser"}, {})
+        run.assert_not_called()
+
+
 class WindowsTest(unittest.TestCase):
     @patch.object(server, "WINDOWS", True)
     def test_config(self):
@@ -201,6 +237,21 @@ class WindowsTest(unittest.TestCase):
         server.execute({"type": "app", "value": "explorer.exe"}, {})
         start.assert_called_once_with("explorer.exe")
 
+    @patch.object(server, "WINDOWS", True)
+    @patch("windows_actions.os.startfile", create=True)
+    @patch("windows_actions.default_browser", return_value=r"C:\Program Files\Browser\browser.exe")
+    def test_default_browser(self, default_browser, start):
+        server.execute({"type": "system", "value": "browser"}, {})
+        default_browser.assert_called_once_with()
+        start.assert_called_once_with(r"C:\Program Files\Browser\browser.exe")
+
+    @patch.object(server, "WINDOWS", True)
+    @patch("windows_actions.os.startfile", create=True)
+    @patch("windows_actions.default_browser", return_value=None)
+    def test_default_browser_fallback(self, default_browser, start):
+        server.execute({"type": "system", "value": "browser"}, {})
+        start.assert_called_once_with("https://www.google.com/")
+
 
 class HttpTest(unittest.TestCase):
     @classmethod
@@ -219,11 +270,16 @@ class HttpTest(unittest.TestCase):
         cls.httpd.shutdown()
         cls.httpd.server_close()
 
-    def call(self, path, method="GET", token=None):
+    def call(self, path, method="GET", token=None, version=None):
         token = self.httpd.RequestHandlerClass.token if token is None else token
+        headers = {"Authorization": f"Bearer {token}"}
+        if version is None:
+            version = server.config_version(server.load_config(self.httpd.RequestHandlerClass.config_path))
+        if version:
+            headers["X-Deck-Version"] = version
         req = urllib.request.Request(
             f"http://127.0.0.1:{self.httpd.server_port}{path}", method=method,
-            headers={"Authorization": f"Bearer {token}"})
+            headers=headers)
         try:
             with urllib.request.urlopen(req) as r:
                 return r.status, r.read()
@@ -249,11 +305,29 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(self.call("/api/press/none", "POST")[0], 404)
         self.assertEqual(self.call("/api/press/echo")[0], 404)
 
+    @patch.object(server, "execute", return_value=None)
+    def test_version_required_and_stale_press_is_not_executed(self, execute):
+        path = self.httpd.RequestHandlerClass.config_path
+        original = path.read_bytes()
+        self.addCleanup(path.write_bytes, original)
+        old = json.loads(self.call("/api/config")[1])["version"]
+        cfg = server.load_config(path)
+        cfg["server"] = "updated"
+        cfg["profiles"] = {"프로필": [{"id": "new", "type": "system", "value": "mute"}]}
+        server.save_config(path, cfg)
+        for version in ("", old):
+            self.assertEqual(self.call("/api/press/echo", "POST", version=version)[0], 412)
+        execute.assert_not_called()
+        fresh = json.loads(self.call("/api/config")[1])["version"]
+        self.assertEqual(self.call("/api/press/new", "POST", version=fresh)[0], 200)
+        execute.assert_called_once()
+        self.assertEqual(execute.call_args.args[0]["id"], "new")
+
     def test_keep_alive(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.httpd.server_port)
         auth = {"Authorization": f"Bearer {self.httpd.RequestHandlerClass.token}"}
         conn.request("GET", "/api/config", headers=auth)
-        conn.getresponse().read()
+        auth["X-Deck-Version"] = json.loads(conn.getresponse().read())["version"]
         sock = conn.sock
         self.assertIsNotNone(sock)
         conn.request("POST", "/api/press/echo", headers=auth)

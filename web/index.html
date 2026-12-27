@@ -177,6 +177,30 @@ button {
   min-height: 0;
   overflow: auto;
 }
+#deck-nav {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 0 var(--edge) 8px;
+}
+#deck-nav select, #deck-nav button {
+  min-height: 40px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 9px;
+  border: 1px solid #968775;
+  background: var(--ivory);
+  color: var(--ink);
+  padding: 6px 12px;
+  font: inherit;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+#deck-nav select { max-width: 55%; }
+#up-folder { flex: 1; text-align: left; }
+.deck-empty { grid-column: 1 / -1; color: var(--ivory); place-self: center; }
 #deck, #projects {
   flex: 1;
   min-height: 0;
@@ -453,6 +477,10 @@ button {
 
 <main id="stage">
   <h1 class="visually-hidden">iPad Deck 컨트롤러</h1>
+  <nav id="deck-nav" aria-label="버튼판 탐색" hidden>
+    <select id="profile" aria-label="프로필"></select>
+    <button type="button" id="up-folder" hidden></button>
+  </nav>
   <section id="deck" aria-label="버튼판"></section>
   <section id="projects" aria-label="프로젝트 목록" hidden></section>
   <form id="login" hidden>
@@ -476,6 +504,7 @@ button {
 <script>
 // Monochrome legends for the built-in keys. Custom apps keep their native icons.
 const ICONS = {
+  folder: '<path d="M2 6q0-2 2-2h6l2 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Z" fill="none" stroke="currentColor" stroke-width="2"/>',
   spark: `<path stroke="currentColor" stroke-linecap="round" stroke-width="1.65" d="M10.5 2 14 22M2 12.4l20-.6M5.2 5.1l14.6 14M6 20.1 17.2 3M3.1 8.4l18.3 6.9M3.7 17.6 20.7 7M10.3 21.8l3.6-19.6"/>`,
   star: `<path fill="currentColor" d="M12 1Q13.6 10.3 23 12 13.6 13.7 12 23 10.4 13.7 1 12 10.4 10.3 12 1Z"/>`,
   rise: `<path fill="currentColor" d="M1.3 19Q6.2 4 12 4t10.7 15q.15 1-.85 1-.6 0-1-.8C17.7 12.5 15 9.6 12 9.6c-2.8 0-5.2 3.1-7.7 9.5q-.4.9-1.1.9H2q-1 0-.7-1Z"/>`,
@@ -502,6 +531,9 @@ const deck = $('#deck'), out = $('#out'), login = $('#login'), statusEl = $('#st
 const projects = $('#projects'), tabs = [...document.querySelectorAll('#tabs button')];
 let version = '', timer = 0, shown = null, store = {}, tab = 'deck', drawn = '', currentCfg = null, lastCols = 0;
 let syncId = 0, syncing = false, supportsProjects = true;
+const profileMenu = $('#profile'), upFolder = $('#up-folder');
+let profile = '', folder = '';
+try { profile = localStorage.getItem('profile') || ''; } catch (e) {}
 const iconCache = new Map();
 const iconPending = new Map();
 
@@ -526,22 +558,23 @@ async function loadButtonIcon(b, el, glyph) {
     glyph.replaceChildren(img);
   };
   if (iconCache.has(key)) {
-    apply(iconCache.get(key));
+    queueMicrotask(() => apply(iconCache.get(key)));
     return;
   }
   let job = iconPending.get(key);
   if (!job) {
     job = fetch('/api/icon/' + encodeURIComponent(b.id), {
-      headers: { Authorization: 'Bearer ' + token }
+      cache: 'no-store', headers: { Authorization: 'Bearer ' + token }
     })
       .then(r => (r.ok ? r.blob() : null))
       .then(blob => {
+        if (iconPending.get(key) !== job) return null;
         const url = blob ? URL.createObjectURL(blob) : null;
         iconCache.set(key, url);
         return url;
       })
       .catch(() => null)
-      .finally(() => iconPending.delete(key));
+      .finally(() => { if (iconPending.get(key) === job) iconPending.delete(key); });
     iconPending.set(key, job);
   }
   apply(await job);
@@ -573,12 +606,14 @@ function attachPressFeel(el) {
   el.addEventListener('pointerleave', up, { passive: true });
 }
 
-async function api(path, method = 'GET') {
+async function api(path, method = 'GET', deckVersion = '') {
   let r, body;
   const ctl = new AbortController();
   const limit = setTimeout(() => ctl.abort(), method === 'GET' ? 6000 : 25000);
   try {
-    r = await fetch(path, { method, cache: 'no-store', headers: { Authorization: 'Bearer ' + token }, signal: ctl.signal });
+    const headers = { Authorization: 'Bearer ' + token };
+    if (deckVersion) headers['X-Deck-Version'] = deckVersion;
+    r = await fetch(path, { method, cache: 'no-store', headers, signal: ctl.signal });
     body = await r.json();
   } catch (e) {
     if (!r || ctl.signal.aborted) throw Object.assign(new Error('연결 끊김 · 컴퓨터에서 Deck을 켜 주세요'), { offline: true });
@@ -587,6 +622,10 @@ async function api(path, method = 'GET') {
     clearTimeout(limit);
   }
   if (r.status === 401) throw Object.assign(new Error(body?.error), { auth: true });
+  if (r.status === 412) {
+    deck.inert = true;
+    sync();
+  }
   if (!r.ok) throw new Error(body?.error || '오류 ' + r.status);
   if (!body) throw new Error('컴퓨터에서 올바른 응답을 받지 못했습니다');
   return body;
@@ -595,6 +634,7 @@ async function api(path, method = 'GET') {
 function askToken() {
   syncId++;
   syncing = false;
+  $('#deck-nav').hidden = true;
   deck.hidden = true;
   projects.hidden = true;
   projects.replaceChildren();
@@ -637,6 +677,11 @@ async function sync() {
       clearIconCache();
       version = c.version;
       currentCfg = c;
+      if (out.open) out.close();
+      shown = null;
+      profileMenu.replaceChildren(...c.profiles.map(name => new Option(name, name)));
+      if (!c.profiles.includes(profile)) { profile = c.profiles[0]; folder = ''; }
+      profileMenu.value = profile;
       draw(c);
     }
     if (!timer) say('연결됨', 'on');
@@ -667,16 +712,14 @@ const builtIns = new Map([
   ['terminal', 'terminal'], ['browser', 'globe'], ['youtube', 'video'], ['threads', 'at'], ['github', 'branch']
 ]);
 
-function makeKey(b) {
+function makeKey(b, renderedVersion) {
   const el = document.createElement('button');
   el.type = 'button';
   el.className = 'key';
-  const legend = builtIns.get(b.id);
-  if (!legend) {
-    if (b.confirm || b.icon === 'lock') el.dataset.tone = 'accent';
-    else if (['mute', 'play', 'capture'].includes(b.icon)) el.dataset.tone = 'function';
-    else el.dataset.color = b.color;
-  }
+  const legend = builtIns.get(b.id) === b.icon ? b.icon : null;
+  if (b.confirm || b.icon === 'lock') el.dataset.tone = 'accent';
+  else if (['mute', 'play', 'capture'].includes(b.icon)) el.dataset.tone = 'function';
+  else el.dataset.color = b.color;
   el.innerHTML = `
     <span class="cap">
       <span class="face">
@@ -689,9 +732,47 @@ function makeKey(b) {
     </span>`;
   el.querySelector('.key-label').textContent = b.label;
   attachPressFeel(el);
-  el.onclick = () => press(b, el);
+  el.onclick = b.openFolder
+    ? () => navigate(b.openFolder)
+    : () => press(b, el, renderedVersion);
   if (b.iconKind && !legend) loadButtonIcon(b, el, el.querySelector('.key-glyph'));
   return el;
+}
+
+function showDeckNav() {
+  profileMenu.hidden = !currentCfg || currentCfg.profiles.length < 2;
+  upFolder.hidden = !folder;
+  upFolder.textContent = '‹  ' + folder;
+  $('#deck-nav').hidden = tab !== 'deck' || (profileMenu.hidden && !folder);
+}
+
+function navigate(name) {
+  folder = name;
+  draw(currentCfg);
+  deck.scrollTop = 0;
+}
+
+profileMenu.onchange = () => {
+  profile = profileMenu.value;
+  try { localStorage.setItem('profile', profile); } catch (e) {}
+  navigate('');
+};
+upFolder.onclick = () => navigate('');
+
+function visibleButtons(c) {
+  const buttons = c.buttons.filter(b => b.profile === profile);
+  if (folder && !buttons.some(b => b.folder === folder)) folder = '';
+  if (folder) return buttons.filter(b => b.folder === folder);
+  const seen = new Set();
+  const result = [];
+  for (const b of buttons) {
+    if (!b.folder) result.push(b);
+    else if (!seen.has(b.folder)) {
+      seen.add(b.folder);
+      result.push({ openFolder: b.folder, label: b.folder, icon: 'folder', color: 'amber', newRow: b.newRow });
+    }
+  }
+  return result;
 }
 
 function draw(c) {
@@ -702,7 +783,7 @@ function draw(c) {
 
   // Respect explicit row breaks. In portrait split four remaining keys into two pairs.
   const groups = [];
-  for (const b of c.buttons) {
+  for (const b of visibleButtons(c)) {
     if (!groups.length || b.newRow) groups.push([]);
     groups[groups.length - 1].push(b);
   }
@@ -712,7 +793,7 @@ function draw(c) {
       const row = group.splice(0, cols === 3 && group.length === 4 ? 2 : cols);
       const wide = row.find(b => b.icon === 'play') || row[row.length - 1];
       for (const b of row) {
-        const key = makeKey(b);
+        const key = makeKey(b, c.version);
         let span = 2;
         if (cols === 3 && row.length === 2) span = 3;
         else if (b === wide) span += (cols - row.length) * 2;
@@ -721,7 +802,14 @@ function draw(c) {
       }
     }
   }
+  if (!nodes.length) {
+    const empty = document.createElement('p');
+    empty.className = 'deck-empty';
+    empty.textContent = '이 프로필에는 아직 버튼이 없습니다.';
+    nodes.push(empty);
+  }
   deck.replaceChildren(...nodes);
+  showDeckNav();
 }
 
 function layout() {
@@ -731,6 +819,7 @@ function layout() {
 }
 
 function showTab() {
+  showDeckNav();
   $('#tabs').hidden = !supportsProjects;
   deck.hidden = tab !== 'deck';
   projects.hidden = tab !== 'projects';
@@ -846,7 +935,8 @@ async function act(el, label, job) {
   setTimeout(() => el.classList.remove(result), result === 'ok' ? 320 : 1400);
 }
 
-async function press(b, el) {
+async function press(b, el, renderedVersion) {
+  if (renderedVersion !== version) return;
   if (el.classList.contains('run')) return;
   if (b.confirm && !el.classList.contains('ask')) {
     el.classList.add('ask');
@@ -856,9 +946,9 @@ async function press(b, el) {
   }
   unask(el, b);
   await act(el, b.label, async () => {
-    const r = await api('/api/press/' + encodeURIComponent(b.id), 'POST');
-    if (b.output && tab === 'deck') {
-      shown = [b, el];
+    const r = await api('/api/press/' + encodeURIComponent(b.id), 'POST', renderedVersion);
+    if (b.output && tab === 'deck' && renderedVersion === version && el.isConnected) {
+      shown = [b, el, renderedVersion];
       $('#out-title').textContent = b.label;
       $('#out pre').textContent = r.output;
       if (!out.open) out.showModal();

@@ -6,7 +6,7 @@
     {"id": "explorer", "label": "파일 탐색기", "icon": "box", "color": "blue", "type": "app", "value": "explorer.exe"},
     {"id": "chatgpt", "label": "ChatGPT", "icon": "chat", "color": "blue", "type": "url", "value": "https://chatgpt.com/"},
     {"id": "terminal", "label": "터미널", "icon": "terminal", "color": "blue", "type": "app", "value": "cmd.exe"},
-    {"id": "browser", "label": "브라우저", "icon": "globe", "color": "blue", "type": "url", "value": "https://www.google.com/"},
+    {"id": "browser", "label": "브라우저", "icon": "globe", "color": "blue", "type": "system", "value": "browser"},
     {"id": "youtube", "label": "YouTube", "icon": "video", "color": "red", "type": "url", "value": "https://www.youtube.com"},
     {"id": "threads", "label": "Threads", "icon": "at", "color": "gray", "type": "url", "value": "https://www.threads.com"},
     {"id": "github", "label": "GitHub", "icon": "branch", "color": "gray", "type": "url", "value": "https://github.com"},

@@ -51,7 +51,10 @@ STATIC = {
     "/icon.png": ("web/icon.png", "image/png"),
 }
 ACTION_TYPES = ("app", "url", "key", "shell", "output", "system")
-SYSTEM_ACTIONS = ("mute", "playpause", "screenshot", "lock")
+SYSTEM_ACTIONS = ("browser", "mute", "playpause", "screenshot", "lock")
+DEFAULT_PROFILE = "기본"
+DEFAULT_PORT = 8788
+_VERSION_KEY = secrets.token_bytes(32)
 TIMEOUT = 20
 OSASCRIPT = "/usr/bin/osascript"
 CARRYSHELL_SOCK = Path(os.environ.get(
@@ -160,6 +163,17 @@ function playPause() {
 function mute() {
   app.setVolume(null, {outputMuted: !app.getVolumeSettings().outputMuted});
 }
+function defaultBrowser() {
+  const ws = $.NSWorkspace.sharedWorkspace;
+  for (const scheme of ['https://example.com', 'http://example.com']) {
+    const url = ws.URLForApplicationToOpenURL($.NSURL.URLWithString($(scheme)));
+    if (url && !url.isNil()) {
+      const path = ObjC.unwrap(url.path);
+      if (path) return path.replace(/\r?\n/g, '');
+    }
+  }
+  throw new Error('기본 브라우저를 찾지 못했습니다');
+}
 send('ready');
 while (true) {
   const data = input.availableData;
@@ -170,6 +184,7 @@ while (true) {
     if (name === 'mute') mute();
     else if (name === 'playpause') playPause();
     else if (name === 'key') pressKey(Number(code), Number(flags));
+    else if (name === 'browser') { send('ok ' + defaultBrowser()); continue; }
     else throw new Error('unknown command');
     send('ok');
   } catch (e) {
@@ -201,27 +216,52 @@ def parse_key(combo):
     return KEYCODES[key], flags
 
 
-def load_config(path):
-    try:
-        cfg = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise DeckError(f"config.json을 읽지 못했습니다: {exc}") from exc
+def profiles(cfg):
+    return {DEFAULT_PROFILE: cfg["buttons"], **cfg.get("profiles", {})}
+
+
+def all_buttons(cfg):
+    for buttons in profiles(cfg).values():
+        yield from buttons
+
+
+def config_version(cfg):
+    # 실행 대상과 SSH 설정까지 비교하되 명령어와 주소는 클라이언트에 보내지 않습니다.
+    raw = json.dumps(cfg, ensure_ascii=False, separators=(",", ":")).encode()
+    return hmac.digest(_VERSION_KEY, raw, "sha256").hex()[:32]
+
+
+def validate_config(cfg):
     if not isinstance(cfg, dict) or not isinstance(cfg.get("buttons"), list):
         raise DeckError("config.json에 buttons 목록이 없습니다")
+    if "columns" in cfg:
+        cols = cfg["columns"]
+        if isinstance(cols, bool) or not isinstance(cols, int) or cols < 1:
+            raise DeckError("columns는 1 이상의 정수여야 합니다")
+    extras = cfg.get("profiles", {})
+    if not isinstance(extras, dict):
+        raise DeckError("profiles는 프로필 이름과 버튼 목록을 담은 객체여야 합니다")
+    for name, buttons in extras.items():
+        if (not isinstance(name, str) or not name.strip() or name.strip() != name
+                or name == DEFAULT_PROFILE or not isinstance(buttons, list)):
+            raise DeckError(f"잘못된 프로필입니다: {name}")
     seen = set()
-    for b in cfg["buttons"]:
+    for b in all_buttons(cfg):
         bid = b.get("id") if isinstance(b, dict) else None
         if not isinstance(bid, str) or not bid.replace("-", "").isalnum():
             raise DeckError(f"버튼 id는 글자, 숫자, -만 쓸 수 있습니다: {bid}")
         if bid in seen:
             raise DeckError(f"버튼 id가 겹칩니다: {bid}")
         seen.add(bid)
+        for field in ("label", "icon", "color", "folder"):
+            if field in b and not isinstance(b[field], str):
+                raise DeckError(f"{bid}: {field}는 문자열이어야 합니다")
         kind, value = b.get("type"), b.get("value")
         if kind not in ACTION_TYPES:
             raise DeckError(f"{bid}: 모르는 type입니다: {kind}")
         if kind in ("shell", "output"):
             if not (isinstance(value, list) and value
-                    and all(isinstance(v, str) for v in value)):
+                    and all(isinstance(v, str) for v in value) and value[0].strip()):
                 raise DeckError(f"{bid}: value는 문자열 목록이어야 합니다")
         elif not isinstance(value, str) or not value:
             raise DeckError(f"{bid}: value는 문자열이어야 합니다")
@@ -232,11 +272,45 @@ def load_config(path):
     return cfg
 
 
+def parse_config(data):
+    try:
+        return validate_config(json.loads(data))
+    except ValueError as exc:
+        raise DeckError(f"config.json을 읽지 못했습니다: {exc}") from exc
+
+
+def load_config(path):
+    try:
+        return parse_config(Path(path).read_bytes())
+    except (OSError, ValueError) as exc:
+        raise DeckError(f"config.json을 읽지 못했습니다: {exc}") from exc
+
+
+def save_config(path, cfg):
+    validate_config(cfg)
+    dest = Path(path)
+    text = json.dumps(cfg, ensure_ascii=False, indent=2) + "\n"
+    tmp = dest.with_name(f".{dest.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(text, encoding="utf-8")
+        tmp.replace(dest)
+    except OSError as exc:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise DeckError(f"config.json을 저장하지 못했습니다: {exc}") from exc
+    return cfg
+
+
 def public_config(cfg):
     """실행할 명령은 빼고 화면에 필요한 정보만 내보냅니다."""
     buttons = [
         {
             "id": b["id"],
+            "profile": name,
+            "folder": b.get("folder", ""),
             "label": b.get("label", b["id"]),
             "icon": b.get("icon", "key"),
             "color": b.get("color", "gray"),
@@ -245,12 +319,12 @@ def public_config(cfg):
             "output": b["type"] == "output",
             "iconKind": b["type"] if b["type"] in ("app", "url") else None,
         }
-        for b in cfg["buttons"]
+        for name, items in profiles(cfg).items() for b in items
     ]
     data = {"columns": int(cfg.get("columns", 4)), "buttons": buttons}
     data["supportsProjects"] = not WINDOWS
-    raw = json.dumps(data, sort_keys=True).encode()
-    data["version"] = hashlib.sha256(raw).hexdigest()[:12]
+    data["profiles"] = list(profiles(cfg))
+    data["version"] = config_version(cfg)
     return data
 
 
@@ -258,18 +332,28 @@ def run(args):
     # ssh 공유 연결은 뒤에 남아 파이프를 붙잡을 수 있어서 출력을 임시 파일로 받습니다.
     with tempfile.TemporaryFile() as out_f, tempfile.TemporaryFile() as err_f:
         try:
+            command = windows_actions.command_line(args) if WINDOWS else args
             code = subprocess.run(
-                args, stdin=subprocess.DEVNULL, stdout=out_f, stderr=err_f,
+                command, stdin=subprocess.DEVNULL, stdout=out_f, stderr=err_f,
                 timeout=TIMEOUT, creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0,
             ).returncode
         except FileNotFoundError as exc:
             raise DeckError(f"명령을 찾지 못했습니다: {args[0]}") from exc
         except subprocess.TimeoutExpired as exc:
             raise DeckError(f"{TIMEOUT}초 안에 끝나지 않았습니다") from exc
+        except (ValueError, OSError) as exc:
+            raise DeckError(f"명령을 실행하지 못했습니다: {exc}") from exc
         out_f.seek(0)
         err_f.seek(0)
-        out = out_f.read(MAX_OUTPUT).decode("utf-8", "replace")
-        err = err_f.read(MAX_OUTPUT).decode("utf-8", "replace").strip()
+
+        def decode(data):
+            try:
+                return data.decode("utf-8")
+            except UnicodeDecodeError:
+                return data.decode("oem" if WINDOWS else "utf-8", "replace")
+
+        out = decode(out_f.read(MAX_OUTPUT))
+        err = decode(err_f.read(MAX_OUTPUT)).strip()
     if code != 0:
         raise DeckError((err or out.strip() or f"종료 코드 {code}")[-400:])
     return out
@@ -333,7 +417,9 @@ class Helper:
                 self._stop()
                 raise exc if isinstance(exc, DeckError) else DeckError(str(exc))
             if reply == "ok":
-                return
+                return ""
+            if reply.startswith("ok "):
+                return reply[3:]
             # 권한을 허용한 뒤에 새 상태로 시작하도록 다시 켭니다.
             self._stop()
         if "NO_ACCESSIBILITY" in reply:
@@ -372,6 +458,13 @@ def play_pause():
     send.restype = ctypes.c_bool
     if not send(2, None):  # kMRTogglePlayPause
         raise DeckError("재생/정지 명령을 보내지 못했습니다. 맥에서 미디어를 먼저 재생해 주세요")
+
+
+def open_default_browser():
+    path = HELPER.send("browser")
+    if not path:
+        raise DeckError("기본 브라우저를 찾지 못했습니다")
+    run(["/usr/bin/open", "-a", path])
 
 
 def lock_screen():
@@ -456,6 +549,8 @@ def execute(button, cfg):
         run(value)
     elif kind == "output":
         return run(share_ssh(value)).rstrip() or "(출력 없음)"
+    elif value == "browser":
+        open_default_browser()
     elif value == "mute":
         HELPER.send("mute")
     elif value == "playpause":
@@ -618,7 +713,7 @@ def warm_icons(config_path):
         cfg = load_config(config_path)
     except DeckError:
         return
-    for button in cfg["buttons"]:
+    for button in all_buttons(cfg):
         if button.get("type") in ("app", "url"):
             try:
                 get_button_icon(button)
@@ -713,7 +808,7 @@ class Handler(BaseHTTPRequestHandler):
                 except DeckError as exc:
                     self.reply(500, {"error": str(exc)})
                     return
-                button = next((b for b in cfg["buttons"] if b["id"] == bid), None)
+                button = next((b for b in all_buttons(cfg) if b["id"] == bid), None)
                 if button is None:
                     self.reply(404, {"error": "없는 버튼입니다"})
                     return
@@ -722,7 +817,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(404, {"error": "아이콘을 찾지 못했습니다"})
                     return
                 data, ctype = icon
-                self.reply(200, data, ctype, cache="private, max-age=3600")
+                self.reply(200, data, ctype)
         else:
             self.reply(404, {"error": "없는 주소입니다"})
 
@@ -748,7 +843,10 @@ class Handler(BaseHTTPRequestHandler):
         bid = unquote(self.path[len(prefix):])
         try:
             cfg = load_config(self.config_path)
-            button = next((b for b in cfg["buttons"] if b["id"] == bid), None)
+            if self.headers.get("X-Deck-Version") != config_version(cfg):
+                self.reply(412, {"error": "설정이 바뀌었습니다. 버튼판을 새로고침한 뒤 다시 눌러 주세요"})
+                return
+            button = next((b for b in all_buttons(cfg) if b["id"] == bid), None)
             if button is None:
                 self.reply(404, {"error": "없는 버튼입니다"})
                 return
@@ -792,7 +890,7 @@ class DeckServer(ThreadingHTTPServer):
         self.server_name, self.server_port = self.server_address
 
 
-def create_server(config, host="0.0.0.0", port=8787):
+def create_server(config, host="0.0.0.0", port=DEFAULT_PORT):
     load_config(config)
 
     class DeckHandler(Handler):
@@ -810,7 +908,7 @@ def warm_up(config):
 
 def main():
     ap = argparse.ArgumentParser(description="ipad-deck 서버입니다.")
-    ap.add_argument("--port", type=int, default=8787)
+    ap.add_argument("--port", type=int, default=DEFAULT_PORT)
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
     ap.add_argument("--print-token", action="store_true", help="토큰만 출력하고 끝냅니다")

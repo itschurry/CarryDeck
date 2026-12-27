@@ -49,6 +49,7 @@ for wheel in wheels.glob("*.whl"):
             z.extract(path, runtime)
 for filename in ("desktop.py", "server.py", "windows_actions.py", "config.windows.json"):
     shutil.copy(filename, runtime)
+shutil.copytree("editor", runtime / "editor", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
 shutil.copytree("web", runtime / "web", ignore=shutil.ignore_patterns(".DS_Store"))
 Image.open("web/icon.png").save(cache / "deck.ico")
 # Write the small Win32 icon resource table directly, without a Windows SDK.
