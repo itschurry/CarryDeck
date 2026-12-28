@@ -274,9 +274,16 @@ def validate_config(cfg):
 
 def parse_config(data):
     try:
-        return validate_config(json.loads(data))
+        cfg = validate_config(json.loads(data))
     except ValueError as exc:
         raise DeckError(f"config.json을 읽지 못했습니다: {exc}") from exc
+    if WINDOWS:
+        # 예전 기본 버튼만 메모리에서 변환합니다. 편집기에서 저장하기 전에는 원본을 유지합니다.
+        for button in all_buttons(cfg):
+            app = windows_actions.AI_APPS.get(button["id"])
+            if app and button["type"] == "url" and button["value"] == app[1]:
+                button.update(type="app", value=app[0])
+    return cfg
 
 
 def load_config(path):
