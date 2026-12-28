@@ -13,6 +13,7 @@
   <a href="https://github.com/itschurry/CarryDeck/releases/latest"><img src="https://img.shields.io/github/v/release/itschurry/CarryDeck?label=release&amp;color=e76c24" alt="최신 릴리스"></a>
   <img src="https://img.shields.io/badge/desktop-macOS%20%7C%20Windows-2ea889" alt="데스크톱 macOS 및 Windows">
   <img src="https://img.shields.io/badge/remote-mobile%20web-2ea889" alt="모바일 웹 리모컨">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-All%20rights%20reserved-2ea889" alt="라이선스: 모든 권리 보유"></a>
 </p>
 
 <p align="center">
@@ -108,3 +109,9 @@
 | [개발과 배포](docs/DEVELOPMENT.md) | Python 환경, 테스트, 운영체제별 빌드, 버전 규칙 |
 
 버그와 제안은 [Issues](https://github.com/itschurry/CarryDeck/issues)에 남겨 주세요. 코드 변경은 `develop` 브랜치로 Pull Request를 보내 주세요.
+
+## 라이선스
+
+[모든 권리 보유](LICENSE) © 2026 itschurry
+
+공식 설치 파일은 개인이 자신의 컴퓨터에 설치해 쓸 수 있습니다. 그 밖에는 저작권자의 허락 없이 코드와 프로그램을 사용, 복사, 수정, 배포할 수 없습니다. 함께 쓰는 오픈 소스 라이브러리에는 각 라이브러리의 라이선스가 적용됩니다.

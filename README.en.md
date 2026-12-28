@@ -13,6 +13,7 @@
   <a href="https://github.com/itschurry/CarryDeck/releases/latest"><img src="https://img.shields.io/github/v/release/itschurry/CarryDeck?label=release&amp;color=e76c24" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/desktop-macOS%20%7C%20Windows-2ea889" alt="Desktop for macOS and Windows">
   <img src="https://img.shields.io/badge/remote-mobile%20web-2ea889" alt="Mobile web remote">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-All%20rights%20reserved-2ea889" alt="License: All rights reserved"></a>
 </p>
 
 <p align="center">
@@ -104,3 +105,9 @@ Automatic checks run ten seconds after launch and every 30 minutes thereafter. T
 The [user guide](docs/GUIDE.md), [configuration reference](docs/GUIDE.md#설정-파일-위치와-형식) and [build instructions](docs/DEVELOPMENT.md) are in Korean.
 
 Report bugs and suggestions in [Issues](https://github.com/itschurry/CarryDeck/issues). Open pull requests against `develop`.
+
+## License
+
+[All rights reserved](LICENSE) © 2026 itschurry
+
+Individuals may install and use the official releases on their own computers. Any other use, copying, modification, or distribution of the code or app requires permission from the copyright holder. The open source libraries used by CarryDeck are covered by their own licenses.
