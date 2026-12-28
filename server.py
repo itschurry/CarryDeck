@@ -60,6 +60,7 @@ ALLOWED_NETS = [
 STATIC = {
     "/": ("web/index.html", "text/html; charset=utf-8"),
     "/icon.png": ("web/icon.png", "image/png"),
+    "/apple-touch-icon.png": ("web/apple-touch-icon.png", "image/png"),
 }
 ACTION_TYPES = ("app", "url", "key", "shell", "output", "system")
 SYSTEM_ACTIONS = ("browser", "mute", "playpause", "screenshot", "lock")

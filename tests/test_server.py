@@ -321,6 +321,15 @@ class HttpTest(unittest.TestCase):
         self.assertFalse(json.loads(self.call("/api/projects")[1])["supportsProjects"])
         self.assertEqual(self.call("/api/project/abc", "POST")[0], 404)
 
+    def test_remote_icons(self):
+        page = self.call("/")[1]
+        for name, size in (("icon.png", 1024), ("apple-touch-icon.png", 180)):
+            self.assertIn(f'href="/{name}"'.encode(), page)
+            status, data = self.call("/" + name, token="no-pairing")
+            self.assertEqual(status, 200)
+            self.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
+            self.assertEqual(data[16:24], size.to_bytes(4, "big") * 2)
+
     def test_auth(self):
         self.assertEqual(self.call("/api/config", token="x")[0], 401)
         self.assertEqual(self.call("/api/press/echo", "POST", token="x")[0], 401)

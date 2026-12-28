@@ -44,7 +44,7 @@
 - **Profiles and folders** — Switch between layouts for coding, office work and CAD. Group related buttons in folders.
 - **Shortcut presets** — Add commands for CATIA, SolidWorks, FreeCAD, Outlook, Word and Excel.
 - **Command output** — Run commands you set up on the computer and view the results on your phone.
-- **CarryShell integration** — On macOS, open a project or jump to an existing session from the Projects tab.
+- **Switch to an open window** — Bring an existing app window or browser tab to the front with one tap.
 
 ## Install
 
