@@ -42,7 +42,8 @@ subprocess.run([sys.executable, "-m", "pip", "download", "-r", "requirements.txt
                 "--only-binary=:all:", "--platform", "win_amd64", "--python-version", "312",
                 "--implementation", "cp", "--dest", str(wheels)], check=True)
 modules = ("Core", "Gui", "Network", "Widgets")
-qt = {"pyside6.abi3.dll", "plugins/platforms/qwindows.dll", "plugins/styles/qmodernwindowsstyle.dll"}
+qt = {"pyside6.abi3.dll", "plugins/platforms/qwindows.dll", "plugins/styles/qmodernwindowsstyle.dll",
+      "plugins/tls/qschannelbackend.dll"}
 qt.update(f"Qt6{m}.dll" for m in modules)
 qt.update(f"Qt{m}.pyd" for m in modules)
 for wheel in wheels.glob("*.whl"):
@@ -55,7 +56,7 @@ for wheel in wheels.glob("*.whl"):
                 continue
             z.extract(path, runtime)
 (runtime / "VERSION").write_text(version + "\n", encoding="ascii")
-for filename in ("desktop.py", "app_version.py", "server.py", "windows_actions.py", "config.windows.json"):
+for filename in ("desktop.py", "app_version.py", "updates.py", "server.py", "windows_actions.py", "config.windows.json"):
     shutil.copy(filename, runtime)
 shutil.copytree("editor", runtime / "editor", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
 shutil.copytree("web", runtime / "web", ignore=shutil.ignore_patterns(".DS_Store"))

@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 import editor
 import server
 from app_version import app_version
+from updates import UpdateDialog
 
 CONFIG = server.STATE_DIR / "config.json"
 ICON = server.ROOT / "web/icon.png"
@@ -45,6 +46,9 @@ QPushButton#copy:hover { background: #46423d; }
 QPushButton#copy:pressed, QPushButton#copy:disabled { background: #716b62; }
 QPushButton#settings { border: 0; background: transparent; color: #645e55; padding-left: 0; }
 QPushButton#settings:hover { color: #bf5000; }
+QPushButton#update { background: transparent; border: 0; color: #645e55; }
+QPushButton#update:hover { color: #bf5000; }
+QPushButton#update[available="true"] { background: #ffe6cb; color: #9b4000; font-weight: 700; }
 QLabel#rule { background: #dcd6ce; }
 """
 
@@ -143,11 +147,15 @@ class DeckWindow(QWidget):
         rule.setFixedHeight(1)
         layout.addWidget(rule)
         self.settings = QSettings(str(server.STATE_DIR / "desktop.ini"), QSettings.Format.IniFormat)
+        self.updates = UpdateDialog(self.settings, self)
+        self.updates.available.connect(self.show_version)
         self.tray = QSystemTrayIcon(QIcon(str(ICON)), self)
         self.tray.setToolTip("CarryDeck")
         self.menu = QMenu()
         self.show_action = self.menu.addAction("CarryDeck 열기")
         self.show_action.triggered.connect(self.restore_window)
+        self.update_action = self.menu.addAction("업데이트 확인")
+        self.update_action.triggered.connect(self.open_updates)
         self.menu.addSeparator()
         self.quit_action = self.menu.addAction("종료")
         self.quit_action.setMenuRole(QAction.MenuRole.NoRole)
@@ -171,6 +179,8 @@ class DeckWindow(QWidget):
         self.background.toggled.connect(self.save_background)
         footer = QHBoxLayout()
         footer.addWidget(button("버튼 설정", "settings", self.open_config))
+        self.update_button = button("업데이트 확인", "update", self.open_updates)
+        footer.addWidget(self.update_button)
         footer.addStretch()
         footer.addWidget(button("종료", "quit", QApplication.quit))
         layout.addLayout(footer)
@@ -179,6 +189,18 @@ class DeckWindow(QWidget):
         self.timer.setInterval(4000)
         self.refresh()
         self.setFixedSize(self.sizeHint())
+
+    def open_updates(self):
+        self.restore_window()
+        self.updates.show_check()
+
+    def show_version(self, latest):
+        text = f"새 버전 {latest} 보기" if latest else "업데이트 확인"
+        self.update_action.setText(text)
+        self.update_button.setText(text)
+        self.update_button.setProperty("available", bool(latest))
+        self.update_button.style().unpolish(self.update_button)
+        self.update_button.style().polish(self.update_button)
 
     def save_background(self, enabled):
         self.settings.setValue("background", enabled)
