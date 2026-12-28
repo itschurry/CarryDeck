@@ -14,7 +14,7 @@ DRIVER = """
 import sys
 import desktop
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QPushButton, QSystemTrayIcon
+from PySide6.QtWidgets import QLabel, QPushButton, QSystemTrayIcon
 
 mode = sys.argv[1]
 desktop.server.warm_up = lambda cfg: None
@@ -28,6 +28,7 @@ def opened(window):
     QTimer.singleShot(8000, lambda: desktop.QApplication.exit(2))
     show(window)
     assert desktop.QApplication.applicationName() == window.windowTitle() == "CarryDeck"
+    assert window.findChild(QLabel, "version").text() == desktop.app_version()
     assert window.tray.toolTip() == "CarryDeck"
     assert window.show_action.text() == "CarryDeck 열기"
     assert not window.qr.pixmap().isNull()

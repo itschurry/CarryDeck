@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 
 import editor
 import server
+from app_version import app_version
 
 CONFIG = server.STATE_DIR / "config.json"
 ICON = server.ROOT / "web/icon.png"
@@ -27,6 +28,7 @@ QLabel, QPushButton, QComboBox, QCheckBox { color: #262421; font-size: 14px; }
 QCheckBox { spacing: 7px; font-weight: 600; }
 QCheckBox:disabled { color: #807970; }
 QLabel#logo { font-size: 21px; font-weight: 900; letter-spacing: 0px; }
+QLabel#version { color: #706a62; font-size: 13px; }
 QLabel#status { color: #246241; background: #dcebdc; border-radius: 13px;
                 font-size: 13px; font-weight: 600; padding: 5px 12px; }
 QLabel#title { font-size: 23px; font-weight: 700; }
@@ -108,6 +110,7 @@ class DeckWindow(QWidget):
         header.addWidget(mark)
         header.addSpacing(3)
         header.addWidget(label("CarryDeck", "logo"))
+        header.addWidget(label(QApplication.applicationVersion(), "version"))
         header.addStretch()
         self.status = label("", "status")
         header.addWidget(self.status, alignment=Qt.AlignmentFlag.AlignVCenter)
@@ -278,6 +281,7 @@ def windows_instance(app):
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName("CarryDeck")
+    app.setApplicationVersion(app_version())
     app.setWindowIcon(QIcon(str(ICON)))
     if sys.platform == "win32":
         listener = windows_instance(app)

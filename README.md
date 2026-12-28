@@ -129,3 +129,23 @@ python packaging/windows.py
 ```
 
 설치 파일은 `dist/CarryDeck-Setup-x64.exe`입니다. 무설치 버전은 `dist/CarryDeck-Windows-x64.zip`을 통째로 압축 해제한 뒤 `CarryDeck.exe`를 실행하세요. 배포 파일에는 별도의 공인 코드 서명이 없습니다.
+
+## 버전과 배포
+
+[최신 설치 파일](https://github.com/itschurry/CarryDeck/releases/latest)은 GitHub Releases에서 받습니다. 앱 창 상단에서 현재 버전을 확인할 수 있습니다.
+
+- 개발은 `develop`에서 합니다. 기능이나 수정 커밋에서는 `VERSION`을 변경하지 않습니다.
+- 배포 커밋은 `v0.1.0` 형식의 주석 태그로 표시합니다. 이후 커밋 3개가 추가되면 앱 버전은 `0.1.0+3`입니다. `python app_version.py`로 확인할 수 있습니다. 설치 파일에는 빌드 시점의 버전이 들어가므로 Git이 필요 없습니다.
+- `main`은 배포 때만 `develop`까지 fast-forward합니다. 직접 커밋, squash, 병합 커밋은 사용하지 않습니다.
+
+배포할 때는 전체 이력과 태그가 있는 저장소에서 다음 명령을 실행합니다. 예시는 다음 패치 버전입니다.
+
+```bash
+git switch develop
+git pull --ff-only
+./scripts/release.sh 0.1.1
+```
+
+버전은 `X.Y.Z` 형식으로 입력하고 마지막 배포보다 높은 번호를 지정합니다. 변경 목록을 확인하고 승인하면 스크립트가 테스트를 실행하고 `VERSION`을 올리는 커밋과 주석 태그를 만듭니다. 두 브랜치와 태그는 한 번에 푸시합니다.
+
+푸시한 태그와 현재 커밋이 일치하는지 확인하고 위의 macOS와 Windows 빌드를 다시 실행하세요. 설치 파일과 두 ZIP 파일을 같은 태그의 GitHub Releases에 첨부합니다. 이전 배포 파일을 덮어쓰지 않도록 각 배포에 새 태그를 사용합니다.

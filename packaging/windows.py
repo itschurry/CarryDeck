@@ -10,6 +10,13 @@ from pathlib import Path
 
 from PIL import Image
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from app_version import app_version
+
+version = app_version()
+base, _, ahead = version.partition("+")
+numbers = (*map(int, base.split(".")), int(ahead or 0))
+
 cache = Path("build/windows")
 cache.mkdir(exist_ok=True, parents=True)
 dist = Path("dist")
@@ -47,7 +54,8 @@ for wheel in wheels.glob("*.whl"):
                 name.startswith(("msvcp", "vcruntime", "concrt")))):
                 continue
             z.extract(path, runtime)
-for filename in ("desktop.py", "server.py", "windows_actions.py", "config.windows.json"):
+(runtime / "VERSION").write_text(version + "\n", encoding="ascii")
+for filename in ("desktop.py", "app_version.py", "server.py", "windows_actions.py", "config.windows.json"):
     shutil.copy(filename, runtime)
 shutil.copytree("editor", runtime / "editor", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
 shutil.copytree("web", runtime / "web", ignore=shutil.ignore_patterns(".DS_Store"))
@@ -57,6 +65,32 @@ def resource(kind, index, data):
     header = struct.pack("<IIHHHHIHHII", len(data), 32, 0xffff, kind, 0xffff,
                          index, 0, 0x1030 if kind else 0, 0, 0, 0)
     return header + data + bytes(-len(data) % 4)
+
+
+def version_info():
+    # RT_VERSION blocks are DWORD-aligned. Text lengths count UTF-16 code units.
+    def padded(data):
+        return data + bytes(-len(data) % 4)
+
+    def block(key, value=b"", children=b""):
+        text = isinstance(value, str)
+        if text:
+            value = (value + "\0").encode("utf-16le")
+        header = struct.pack("<HHH", 0, len(value) // (2 if text else 1), int(text or not value))
+        data = padded(header + (key + "\0").encode("utf-16le")) + value
+        if children:
+            data = padded(data) + children
+        return struct.pack("<H", len(data)) + data[2:]
+
+    major, minor, patch, build = numbers
+    pair = (major << 16 | minor, patch << 16 | build)
+    fixed = struct.pack("<13I", 0xFEEF04BD, 0x10000, *pair, *pair, 0x3F, 0, 0x40004, 1, 0, 0, 0)
+    fields = {"ProductName": "CarryDeck", "FileDescription": "CarryDeck",
+              "ProductVersion": version, "FileVersion": version}
+    strings = b"".join(padded(block(k, v)) for k, v in fields.items())
+    table = block("StringFileInfo", children=block("040904B0", children=strings))
+    language = block("VarFileInfo", children=block("Translation", struct.pack("<HH", 0x409, 1200)))
+    return block("VS_VERSION_INFO", fixed, table + language)
 
 
 ico = (cache / "deck.ico").read_bytes()
@@ -69,6 +103,7 @@ with (cache / "app.res").open("wb") as out:
         out.write(resource(3, i+1, ico[start:start+size]))
         group += entry[:12] + struct.pack("<H", i+1)
     out.write(resource(14, 1, group))
+    out.write(resource(16, 1, version_info()))
 
 zig = [sys.executable, "-m", "ziglang"]
 subprocess.run([*zig, "cc", "-target", "x86_64-windows-gnu", "-Wl,--subsystem,windows",
@@ -83,4 +118,5 @@ with (cache / "remove-files.nsh").open("w", encoding="utf-8") as manifest:
         relative = str(path.relative_to(folder)).replace("/", "\\").replace("$", "$$")
         print(f'{command} "$INSTDIR\\{relative}"', file=manifest)
 
-subprocess.run(["makensis", "packaging/setup.nsi"], check=True)
+subprocess.run(["makensis", f"-DVERSION={version}", f"-DNUMERIC_VERSION={base}.{numbers[3]}",
+                "packaging/setup.nsi"], check=True)
