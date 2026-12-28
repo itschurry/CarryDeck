@@ -19,7 +19,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmd, int show) {
             if (run && run(4, args) == 0) return 0;
         }
     }
-    MessageBoxW(NULL, L"Could not run Deck. Please reinstall iPad Deck or extract the complete ZIP.",
-                L"iPad Deck", MB_OK | MB_ICONERROR);
+    MessageBoxW(NULL, L"Could not run CarryDeck. Please reinstall CarryDeck or extract the complete ZIP.",
+                L"CarryDeck", MB_OK | MB_ICONERROR);
     return 1;
 }

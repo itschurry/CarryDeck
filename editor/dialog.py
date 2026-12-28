@@ -1026,7 +1026,7 @@ class ButtonEditorDialog(QDialog):
         self._stop_capture()
         try:
             cfg = self._prepare_config_for_save()
-            path, _ = QFileDialog.getSaveFileName(self, "전체 설정 내보내기", "deck-backup.json", "JSON (*.json)")
+            path, _ = QFileDialog.getSaveFileName(self, "전체 설정 내보내기", "CarryDeck-backup.json", "JSON (*.json)")
             if not path:
                 return
             dest = Path(path)

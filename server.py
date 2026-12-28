@@ -33,7 +33,17 @@ if WINDOWS:
     _base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local"))
 else:
     _base = Path.home() / "Library/Application Support"
-STATE_DIR = Path(os.environ.get("IPAD_DECK_STATE", _base / "ipad-deck")).expanduser()
+_state_override = os.environ.get("CARRYDECK_STATE") or os.environ.get("IPAD_DECK_STATE")
+STATE_DIR = Path(_state_override or _base / "CarryDeck").expanduser()
+
+
+def prepare_state_dir():
+    """첫 실행에서만 기존 설정 폴더 전체를 옮겨 토큰과 파일 권한을 보존합니다."""
+    old = _base / "ipad-deck"
+    if not _state_override and not STATE_DIR.exists() and old.is_dir() and not old.is_symlink():
+        old.rename(STATE_DIR)
+    STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+
 
 # 접속을 허용하는 대역입니다. 공인 IP에서 온 요청은 토큰이 맞아도 거절합니다.
 ALLOWED_NETS = [
@@ -431,7 +441,7 @@ class Helper:
             self._stop()
         if "NO_ACCESSIBILITY" in reply:
             raise DeckError("맥의 시스템 설정 > 개인정보 보호 및 보안 > 시스템 및 앱 보호 기능 오버라이드"
-                            "(이전 버전은 손쉬운 사용)에서 iPad Deck의 키 입력 권한을 확인해 주세요")
+                            "(이전 버전은 손쉬운 사용)에서 CarryDeck의 키 입력 권한을 확인해 주세요")
         raise DeckError(reply[4:])
 
 
@@ -729,9 +739,9 @@ def warm_icons(config_path):
 
 
 def load_token():
+    prepare_state_dir()
     path = STATE_DIR / "token"
     if not path.exists():
-        STATE_DIR.mkdir(parents=True, exist_ok=True)
         STATE_DIR.chmod(0o700)
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w") as f:
@@ -751,7 +761,7 @@ def is_allowed(ip):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "ipad-deck"
+    server_version = "CarryDeck"
     sys_version = ""
     # 연결을 유지하고 응답을 한 번에 보내서 누를 때의 지연을 줄입니다.
     protocol_version = "HTTP/1.1"
@@ -914,7 +924,7 @@ def warm_up(config):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="ipad-deck 서버입니다.")
+    ap = argparse.ArgumentParser(description="CarryDeck 서버입니다.")
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
@@ -933,7 +943,7 @@ def main():
         return
     with create_server(args.config, args.host, args.port) as httpd:
         warm_up(args.config)
-        print(f"ipad-deck 실행 중: 포트 {args.port}", file=sys.stderr, flush=True)
+        print(f"CarryDeck 실행 중: 포트 {args.port}", file=sys.stderr, flush=True)
         httpd.serve_forever()
 
 

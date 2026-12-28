@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-os.environ["IPAD_DECK_STATE"] = tempfile.mkdtemp()
+os.environ["CARRYDECK_STATE"] = tempfile.mkdtemp()
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 

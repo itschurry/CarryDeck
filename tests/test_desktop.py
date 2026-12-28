@@ -27,6 +27,9 @@ show = desktop.DeckWindow.show
 def opened(window):
     QTimer.singleShot(8000, lambda: desktop.QApplication.exit(2))
     show(window)
+    assert desktop.QApplication.applicationName() == window.windowTitle() == "CarryDeck"
+    assert window.tray.toolTip() == "CarryDeck"
+    assert window.show_action.text() == "CarryDeck 열기"
     assert not window.qr.pixmap().isNull()
     assert window.url.endswith('#token=' + window.httpd.RequestHandlerClass.token)
     print(window.httpd.server_port, flush=True)
@@ -73,7 +76,7 @@ class DesktopTest(unittest.TestCase):
                     self.exercise(state, mode)
 
     def exercise(self, state, mode):
-        env = dict(os.environ, QT_QPA_PLATFORM="offscreen", IPAD_DECK_STATE=state)
+        env = dict(os.environ, QT_QPA_PLATFORM="offscreen", CARRYDECK_STATE=state)
         with subprocess.Popen([sys.executable, "-c", DRIVER, mode], cwd=ROOT, env=env,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:
             try:

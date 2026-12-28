@@ -14,7 +14,7 @@ cache = Path("build/windows")
 cache.mkdir(exist_ok=True, parents=True)
 dist = Path("dist")
 dist.mkdir(exist_ok=True)
-folder = cache / "iPad Deck"
+folder = cache / "CarryDeck"
 runtime = folder / "runtime"
 if folder.exists():
     shutil.rmtree(folder)
@@ -73,8 +73,8 @@ with (cache / "app.res").open("wb") as out:
 zig = [sys.executable, "-m", "ziglang"]
 subprocess.run([*zig, "cc", "-target", "x86_64-windows-gnu", "-Wl,--subsystem,windows",
                 "-Os", "-s", "packaging/launcher.c", str(cache / "app.res"),
-                "-o", str(folder / "iPad Deck.exe")], check=True)
-shutil.make_archive(str(dist / "iPad-Deck-Windows-x64"), "zip", cache, folder.name)
+                "-o", str(folder / "CarryDeck.exe")], check=True)
+shutil.make_archive(str(dist / "CarryDeck-Windows-x64"), "zip", cache, folder.name)
 
 # Uninstall only files shipped with the app, keeping user-created files intact.
 with (cache / "remove-files.nsh").open("w", encoding="utf-8") as manifest:

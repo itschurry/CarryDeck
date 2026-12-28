@@ -12,7 +12,7 @@ import urllib.request
 from unittest.mock import patch
 from pathlib import Path
 
-os.environ["IPAD_DECK_STATE"] = tempfile.mkdtemp()
+os.environ["CARRYDECK_STATE"] = tempfile.mkdtemp()
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import server  # noqa: E402
 
@@ -24,6 +24,34 @@ def write(cfg):
 
 
 class ConfigTest(unittest.TestCase):
+    def test_carrydeck_migration(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root)
+            previous, current = base / "ipad-deck", base / "CarryDeck"
+            previous.mkdir()
+            (previous / "token").write_text("existing-token")
+            (previous / "config.json").write_text('{"buttons":[]}')
+            (previous / "desktop.ini").write_text("background=true")
+            with patch.multiple(server, _base=base, _state_override=None, STATE_DIR=current):
+                self.assertEqual(server.load_token(), "existing-token")
+                self.assertFalse(previous.exists())
+                self.assertEqual(server.load_config(current / "config.json"), {"buttons": []})
+                self.assertEqual((current / "desktop.ini").read_text(), "background=true")
+                previous.mkdir()
+                (previous / "token").write_text("different-token")
+                self.assertEqual(server.load_token(), "existing-token")
+
+    def test_custom_state_does_not_move_existing_settings(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root)
+            previous, custom = base / "ipad-deck", base / "custom"
+            previous.mkdir()
+            (previous / "token").write_text("existing-token")
+            with patch.multiple(server, _base=base, _state_override=str(custom), STATE_DIR=custom):
+                self.assertNotEqual(server.load_token(), "existing-token")
+                self.assertTrue((custom / "token").is_file())
+                self.assertTrue((previous / "token").is_file())
+
     def test_shipped_config(self):
         cfg = server.load_config(server.ROOT / "config.json")
         self.assertEqual(len(cfg["buttons"]), 13)
