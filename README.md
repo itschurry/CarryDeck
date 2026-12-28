@@ -1,151 +1,109 @@
-# CarryDeck
+<p align="center">
+  <img src="web/icon.png" width="112" alt="CarryDeck 아이콘">
+</p>
 
-컴퓨터에서 **CarryDeck**을 열고 휴대폰이나 태블릿을 리모컨으로 사용합니다. 최소화해도 연결은 유지됩니다. 로그인할 때 자동으로 실행되지 않습니다.
+<h1 align="center">CarryDeck</h1>
 
-## 백그라운드 실행
+<p align="center">
+  <b>휴대폰과 태블릿을 컴퓨터 리모컨으로.</b><br>
+  QR 코드를 스캔하고, 화면의 버튼을 눌러 앱을 열거나 단축키를 실행하세요.
+</p>
 
-앱에서 **백그라운드 실행**을 켜면 창을 닫아도 연결이 유지됩니다. 기본값은 꺼짐이며 앱을 다시 열어도 설정이 유지됩니다.
+<p align="center">
+  <a href="https://github.com/itschurry/CarryDeck/releases/latest"><img src="https://img.shields.io/github/v/release/itschurry/CarryDeck?label=release&amp;color=e76c24" alt="최신 릴리스"></a>
+  <img src="https://img.shields.io/badge/desktop-macOS%20%7C%20Windows-2ea889" alt="데스크톱 macOS 및 Windows">
+  <img src="https://img.shields.io/badge/remote-mobile%20web-2ea889" alt="모바일 웹 리모컨">
+</p>
 
-- 창을 다시 열려면 macOS 메뉴 막대 또는 Windows 작업 표시줄 알림 영역의 CarryDeck 아이콘에서 **CarryDeck 열기**를 선택하세요. Windows에서는 아이콘을 한 번 클릭해도 됩니다.
-- 서버를 중지하려면 앱 창이나 아이콘 메뉴에서 **종료**를 선택하세요. 업데이트하거나 앱을 제거하기 전에도 먼저 종료하세요.
-- 백그라운드 실행을 끄면 창을 닫을 때 서버가 종료되고 기기 연결이 끊어집니다.
+<p align="center">
+  <b>한국어</b> · <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
+  <a href="#핵심-기능">핵심 기능</a> ·
+  <a href="#설치">설치</a> ·
+  <a href="#시작하기">시작하기</a> ·
+  <a href="#버튼-꾸미기">버튼 꾸미기</a> ·
+  <a href="#업데이트">업데이트</a> ·
+  <a href="#보안">보안</a> ·
+  <a href="#문서">문서</a>
+</p>
+
+![앱 실행, 웹사이트, 음소거, 재생과 화면 잠금 버튼이 있는 CarryDeck 태블릿 화면](docs/images/carrydeck.png)
+
+<p align="center"><sub>Mac에 연결한 태블릿의 개발 프로필 예시</sub></p>
+
+<p align="center">
+  <a href="shorts/CarryDeck-1min.mp4">1분 사용 영상</a> ·
+  <a href="shorts/CarryDeck-Shorts.mp4">24초 미리보기</a>
+</p>
+
+## 핵심 기능
+
+- **한 번 눌러 실행** — 앱과 웹사이트를 열고, 단축키를 입력하고, 음악을 제어합니다.
+- **작업별 버튼판** — 개발, 문서 작업, CAD 등 용도별로 프로필을 만들고 관련 버튼을 폴더로 묶습니다.
+- **단축키 프리셋** — CATIA, SolidWorks, FreeCAD, Outlook, Word, Excel에서 자주 쓰는 동작을 한 번에 추가합니다.
+- **명령 실행** — 컴퓨터에서 미리 등록한 명령을 실행하고 결과를 모바일 화면에서 확인합니다.
+- **CarryShell 연동** — Mac의 프로젝트 탭에서 서버에 접속하거나 이미 열려 있는 세션으로 이동합니다.
 
 ## 설치
 
-- **Windows 10/11 x64**에서 `CarryDeck-Setup-x64.exe`를 실행하세요. 현재 사용자의 시작 메뉴와 바탕 화면에 바로 가기가 만들어집니다. Windows 설정의 설치된 앱에서 제거할 수 있습니다.
-- **Apple Silicon Mac**에서 `CarryDeck-macOS-arm64.dmg`를 열고 `CarryDeck.app`을 Applications 폴더로 끌어 놓으세요. 이전 버전의 로그인 서버가 있는 맥에서는 저장소의 `./install.sh`로 전환하면 자동 실행 설정까지 해제됩니다.
+컴퓨터에만 CarryDeck을 설치하세요. 휴대폰과 태블릿은 웹 브라우저를 사용합니다.
 
-## 이전 버전에서 업데이트할 때
-
-기존 앱의 메뉴에서 **종료**를 선택한 뒤 CarryDeck을 설치하세요. 첫 실행 시 기존 설정 폴더를 CarryDeck으로 옮겨 버튼, 프로필, 연결 토큰과 백그라운드 설정을 유지합니다. CarryDeck 설정 폴더가 이미 있으면 그대로 사용합니다. 사용자 지정 설정 경로는 `CARRYDECK_STATE` 환경 변수로 지정합니다.
-
-macOS에서는 키 입력 권한을 다시 허용해야 할 수 있습니다. 기존 홈 화면 바로가기의 이름은 기기에 저장되므로 이름을 바꾸려면 새로 등록하세요.
-
-기본 포트가 8787에서 8788로 변경됐습니다. 이전 앱을 종료한 후 새 앱의 QR 코드를 스캔하고 홈 화면 바로가기를 다시 등록하세요. 기존 버튼과 토큰은 유지됩니다. 이미 8788을 사용하던 기기는 페이지를 한 번 새로고침하세요.
-
-## 처음 연결하기
-
-1. 응용 프로그램 또는 시작 메뉴에서 **CarryDeck**을 엽니다.
-2. 컴퓨터와 모바일 기기를 같은 네트워크에 연결합니다. 컴퓨터가 유선으로 연결되어 있어도 같은 공유기를 쓸 수 있습니다. 방화벽에서 묻는 경우 신뢰하는 사설 네트워크에만 연결을 허용하세요.
-3. 앱 창의 QR 코드를 카메라로 스캔하고 브라우저에서 엽니다. **링크 복사**로도 같은 주소를 가져올 수 있습니다. 여러 주소가 있다면 모바일 기기에서 접근할 수 있는 네트워크를 선택하세요. Tailscale은 두 기기에서 모두 켜야 합니다.
-4. 브라우저의 **홈 화면에 추가**를 사용하면 다음에 바로 열 수 있습니다. 이미 열려 있는 페이지는 앱을 다시 켜면 자동으로 연결을 시도합니다. 컴퓨터의 IP 주소가 바뀌면 새 QR 코드를 스캔하세요.
-
-주소 선택 메뉴는 공유할 링크를 바꿉니다. 서버는 모든 IPv4 인터페이스에서 8788번 포트를 열며, 로컬·사설·Tailscale 대역의 요청만 처리합니다. 버튼과 프로젝트 API에는 토큰도 필요합니다. QR 코드와 링크에는 컴퓨터 제어 권한이 포함되므로 다른 사람에게 공유하지 마세요. 일반 LAN에서는 HTTP를 사용합니다. 신뢰할 수 있는 네트워크에서만 사용하고 공유기에서 포트를 외부로 열지 마세요.
-
-## 운영체제별 동작
-
-- macOS에서는 기존 앱 버튼과 CarryShell 프로젝트를 사용할 수 있습니다. **재생/정지**는 Mac의 ‘지금 재생 중’에 연결된 플레이어를 제어합니다. 먼저 해당 앱이나 브라우저에서 미디어를 한 번 재생하세요.
-- 재생/정지는 macOS의 비공개 MediaRemote API를 사용합니다. 이 API가 없는 환경에서는 미디어 키 입력을 사용합니다. 키 입력이나 단축키에 권한이 필요한 경우 시스템 설정 → 개인정보 보호 및 보안 → **시스템 및 앱 보호 기능 오버라이드**(이전 버전은 **손쉬운 사용**)에서 CarryDeck을 확인하세요. 시스템 보호 오버라이드는 Mac 전체를 제어할 수 있는 권한입니다.
-- Windows의 **Claude·Gemini·ChatGPT** 기본 버튼은 설치된 실행 파일, Microsoft Store 앱, 시작 메뉴 바로 가기(설치한 웹앱 포함) 순으로 찾습니다. 찾지 못하면 Edge 또는 Chrome의 별도 앱 창에서 해당 사이트를 엽니다. 원하는 앱이 열리지 않으면 **버튼 설정 → 앱 열기**에서 실행 파일이나 바로 가기를 직접 선택하세요.
-- 이전 Windows 버전에서 기본 ID와 주소를 유지한 세 버튼은 업데이트 후 자동으로 앱 열기로 동작합니다. 직접 추가한 웹사이트 버튼은 그대로입니다. 기존 앱을 완전히 종료한 뒤 새 설치 파일을 실행하세요. 기본값 복원은 필요 없습니다.
-- Windows의 화면 캡처는 Win+Shift+S를 사용합니다. CarryShell 프로젝트 탭은 macOS에서만 표시됩니다.
-- 토큰을 바꾸려면 앱을 종료하고 설정 폴더의 `token` 파일을 다른 곳으로 옮긴 뒤 다시 실행하세요. 모든 기기에서 새 QR 코드로 연결해야 합니다.
-
-## CarryShell 프로젝트
-
-CarryShell에서 만든 프로젝트가 **프로젝트** 탭에 자동으로 나타납니다. 누르면 CarryShell에서 접속하고, 이미 열려 있으면 그 탭으로 이동합니다. 초록 점은 열려 있다는 표시입니다.
-
-- `deck` 소켓을 지원하는 CarryShell이 필요합니다.
-- CarryShell이 꺼져 있으면 마지막 목록을 보여 주고, 누를 때 앱을 켭니다.
-- 프로젝트 이름과 접속할 서버만 받아 오며, 비밀번호와 키는 받지 않습니다.
-
-## 버튼 바꾸기
-
-앱 창에서 **버튼 설정**을 누르면 버튼 커스텀 편집기가 열립니다. 버튼을 추가·복제·삭제하거나 드래그(또는 ▲/▼ 버튼)로 순서를 바꾸고, **프리셋…**에서 CATIA·SolidWorks·FreeCAD·Outlook·Word·Excel·공통 단축키를 한 번에 추가하거나 앱 찾기·단축키 직접 입력·아이콘/색상/줄바꿈/두 번 눌러 실행 옵션을 GUI에서 바로 설정할 수 있습니다. 저장 후 약 5초 안에 버튼판에 자동 반영됩니다.
-
-### 프로필과 폴더
-
-1. **프로필 → 관리 → 새 프로필**을 누르고 이름을 정합니다. 기존 버튼은 **기본** 프로필에 그대로 남습니다.
-2. 새 프로필에서 **프리셋…**으로 버튼을 추가하거나, 다른 프로필에서 버튼을 고르고 **관리 → 선택 버튼을 다른 프로필로 이동**을 사용합니다. 열 수와 SSH 서버 설정은 모든 프로필에서 공유합니다.
-3. 같은 프로필에서 여러 버튼에 같은 **폴더** 이름을 입력하면 첫 번째 버튼 자리에 폴더가 생깁니다. 폴더 이름을 지우면 해당 버튼이 밖으로 나옵니다. 폴더는 한 단계만 지원합니다.
-4. **전체 미리보기**에서 현재 프로필의 가로·세로 배치와 폴더 내용을 확인합니다. 실제 기기에서는 화면 폭에 따라 열 수가 더 줄어들 수 있습니다.
-5. 저장 후 리모컨 상단에서 프로필을 선택합니다. 마지막 선택은 브라우저에 저장됩니다. 폴더 안에서는 상단의 폴더 이름을 눌러 돌아갑니다.
-
-기본 프로필의 버튼은 최상위 `buttons` 배열에 있습니다. 추가 프로필은 `"profiles": {"업무": [...], "개발": [...]}` 형태로 저장됩니다. 모든 프로필에서 버튼 ID는 고유해야 합니다. 버튼의 `folder` 값은 선택 사항입니다.
-
-### 테스트와 백업
-
-- **전체 미리보기**는 버튼을 실행하지 않습니다. **선택 버튼 테스트… → 실행**은 저장 전에도 PC에서 실제 동작을 실행합니다. 단축키 테스트는 3초 후 현재 활성 창에 입력되므로 그 사이에 대상 앱으로 전환하세요.
-- **실행 취소**와 **다시 실행**으로 편집 중 변경한 내용을 최대 60단계까지 되돌리거나 복구할 수 있습니다. **기본값 복원**은 모든 프로필을 초기 구성으로 바꾸며 저장할 때 적용됩니다.
-- **설정 파일 → 내보내기**는 현재 편집 중인 전체 구성을 JSON으로 저장합니다. 연결 토큰은 제외되며 명령과 SSH 서버 이름이 포함될 수 있습니다. **가져오기**는 편집 중인 구성을 교체합니다. 신뢰하는 파일만 가져오고 명령과 경로가 현재 운영체제에 맞는지 확인한 뒤 저장하세요.
-- **설정 파일 → JSON 파일 열기**로 직접 편집할 수도 있습니다. 외부에서 파일을 변경한 뒤 GUI에서 저장하면 다시 불러오기, 덮어쓰기, 취소 중 선택할 수 있습니다.
-- 설정이 바뀌기 전 화면에서 누른 버튼은 실행되지 않습니다. 버튼판이 갱신되면 동작을 확인하고 다시 누르세요. 직접 API를 연동한다면 `GET /api/config`의 `version`을 `POST /api/press/{id}` 요청의 `X-Deck-Version` 헤더에 넣어야 합니다. 누락되거나 일치하지 않으면 HTTP 412가 반환됩니다.
-
-### 설정 파일 위치와 형식
-
-- macOS 설정 파일은 `~/Library/Application Support/CarryDeck/config.json`입니다.
-- Windows 설정 파일은 `%LOCALAPPDATA%\CarryDeck\config.json`입니다.
-- 앱은 첫 실행 때만 기본 설정을 복사합니다. 앱 업데이트 후에도 개인 설정과 토큰은 유지됩니다.
-- 아래 예시는 macOS용입니다. Windows에서는 실행 파일 이름이나 절대 경로와 Windows에서 지원하는 명령을 사용하세요.
-
-```json
-{ "id": "build", "label": "빌드", "icon": "code", "color": "green", "type": "shell",
-  "value": ["/bin/zsh", "-lc", "cd ~/workspace/myapp && ./build.sh"], "confirm": true }
-```
-
-| type | value | 동작 |
+| 컴퓨터 | 설치 파일 | 설치 방법 |
 | --- | --- | --- |
-| `app` | `"Claude"` | 앱을 엽니다 |
-| `url` | `"https://github.com"` | 주소를 엽니다 |
-| `key` | `"cmd+shift+p"` | 단축키를 누릅니다. Windows에서는 `ctrl`, `alt`, `shift`, `win`을 씁니다 |
-| `shell` | `["명령", "인자"]` | 명령을 실행합니다 |
-| `output` | `["명령", "인자"]` | 실행 결과를 모바일 기기에 보여 줍니다 |
-| `system` | `browser`, `mute`, `playpause`, `screenshot`, `lock` | 컴퓨터를 제어합니다 (`browser`는 기본 브라우저 실행) |
+| Windows 10·11 x64 | [Windows용 EXE 받기](https://github.com/itschurry/CarryDeck/releases/latest/download/CarryDeck-Setup-x64.exe) | 실행한 뒤 시작 메뉴에서 CarryDeck을 엽니다. |
+| Apple Silicon Mac | [macOS용 DMG 받기](https://github.com/itschurry/CarryDeck/releases/latest/download/CarryDeck-macOS-arm64.dmg) | CarryDeck을 응용 프로그램 폴더로 옮깁니다. |
 
-- `confirm: true`를 넣으면 두 번 눌러야 실행됩니다.
-- `newRow: true`를 넣으면 그 버튼부터 새 줄에서 시작합니다.
-- `shell`과 `output`은 20초가 지나면 중단됩니다. 새 셸 명령은 macOS에서 `/bin/zsh -lc`, Windows에서 `cmd.exe /c`로 실행됩니다. 셸 옵션을 끄면 실행 파일과 인자를 직접 전달합니다. Windows에서는 공백이 있는 경로를 큰따옴표로 감싸세요.
-- `{server}`는 맨 위의 `server` 값으로 바뀝니다. `~/.ssh/config`의 호스트 이름을 넣으면 됩니다.
-- 색: `blue`, `green`, `amber`, `red`, `gray`
-- 아이콘: `terminal`, `code`, `globe`, `video`, `at`, `branch`, `star`, `rise`, `chat`, `spark`, `server`, `panes`, `box`, `chip`, `mute`, `play`, `capture`, `lock`, `key`
+<details>
+<summary><b>ZIP 파일과 설치 참고 사항</b></summary>
 
-## 소스에서 실행 및 빌드
+- [Windows 무설치 ZIP](https://github.com/itschurry/CarryDeck/releases/latest/download/CarryDeck-Windows-x64.zip)을 모두 풀고 폴더 안의 `CarryDeck.exe`를 실행하세요.
+- [macOS 앱 ZIP](https://github.com/itschurry/CarryDeck/releases/latest/download/CarryDeck-macOS-arm64.zip)을 풀면 `CarryDeck.app`이 나옵니다.
+- Windows 설치 파일에는 공인 코드 서명이 없으며 macOS 앱은 로컬 서명 빌드입니다. [최신 릴리스](https://github.com/itschurry/CarryDeck/releases/latest)에서 파일별 SHA-256 값을 확인할 수 있습니다.
 
-Python 3.12를 기준으로 합니다. 배포용 앱을 사용하는 컴퓨터에는 Python을 따로 설치할 필요가 없습니다.
+</details>
 
-```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m unittest discover tests
-python desktop.py
-```
+## 시작하기
 
-Windows에서는 가상 환경의 `.venv\Scripts\python.exe`를 사용하세요. 개발 중인 앱과 설치한 앱은 설정과 포트를 공유하므로 동시에 실행할 수 없습니다. 테스트는 임시 설정과 별도 포트를 사용합니다.
+1. **컴퓨터에서 CarryDeck을 엽니다.** 컴퓨터와 모바일 기기를 같은 네트워크에 연결합니다. 컴퓨터는 유선으로 연결해도 됩니다.
+2. **QR 코드를 스캔합니다.** 휴대폰이나 태블릿의 카메라로 스캔하고 브라우저에서 엽니다. 여러 주소가 보이면 모바일 기기와 연결된 네트워크를 고르세요.
+3. **첫 버튼을 눌러 봅니다.** 예를 들어 음소거 버튼을 누르면 컴퓨터의 소리가 꺼지고, 다시 누르면 켜집니다.
+4. **홈 화면에 추가합니다.** 다음부터 바로가기로 열 수 있습니다. 컴퓨터 주소가 바뀌면 QR 코드를 다시 스캔하세요.
 
-### macOS
+창을 닫은 뒤에도 연결하려면 **백그라운드 실행**을 켜세요. 메뉴 막대나 작업 표시줄의 CarryDeck 아이콘에서 창을 다시 열거나 앱을 종료할 수 있습니다.
 
-`./install.sh`는 앱을 빌드하고 응용 프로그램 폴더에 설치합니다. 예전 서버의 로그인 항목은 설정 폴더에 백업하고 해제합니다. 기존 버튼 구성을 옮기려면 처음 빌드할 때 저장소의 `config.json`을 확인하세요. `./uninstall.sh`는 설치된 앱만 휴지통으로 옮깁니다.
+## 버튼 꾸미기
 
-설치 없이 빌드하려면 가상 환경에 PyInstaller와 Pillow를 설치한 뒤 `./packaging/mac.sh`를 실행하세요. `dist`에 현재 아키텍처용 앱과 DMG, ZIP이 생성됩니다.
+컴퓨터에서 **버튼 설정**을 열고 원하는 동작을 추가합니다. 저장하면 약 5초 안에 리모컨에 반영됩니다.
 
-### Windows x64
+| 하고 싶은 일 | 설정 방법 |
+| --- | --- |
+| 업무용 버튼판 만들기 | **프로필 → 관리 → 새 프로필**에서 이름을 정한 뒤 **프리셋…**에서 단축키 선택 |
+| 여러 버튼을 한곳에 모으기 | 같은 프로필의 버튼에 동일한 **폴더** 이름 입력 |
+| 화면 잠금 실수 줄이기 | **두 번 눌러서 실행** 활성화 |
+| 배치 확인하기 | **전체 미리보기**에서 가로·세로 화면 확인 |
+| 다른 컴퓨터로 설정 옮기기 | **설정 파일 → 내보내기**로 저장한 JSON 파일 가져오기 |
 
-설치 프로그램을 빌드하려면 NSIS 3의 `makensis`가 PATH에 있어야 합니다. macOS에서는 `brew install makensis`로 준비할 수 있습니다. 빌드 도구가 Python 임베디드 런타임과 Windows용 의존성을 다운로드하고 GUI 실행 파일과 함께 패키징합니다. 기본 버튼은 `config.windows.json`에서 가져옵니다.
+## 업데이트
 
-```bash
-python -m pip install ziglang==0.15.2 pillow
-python packaging/windows.py
-```
+앱 창이나 트레이 메뉴의 **업데이트 확인**을 누르면 현재 버전과 최신 배포 버전을 비교합니다. 새 버전이 있으면 **다운로드 페이지 열기**에서 설치 파일을 받고 기존 앱을 종료한 뒤 설치하세요. 버튼과 연결 설정은 유지됩니다.
 
-설치 파일은 `dist/CarryDeck-Setup-x64.exe`입니다. 무설치 버전은 `dist/CarryDeck-Windows-x64.zip`을 통째로 압축 해제한 뒤 `CarryDeck.exe`를 실행하세요. 배포 파일에는 별도의 공인 코드 서명이 없습니다.
+자동 확인은 시작 후 10초 뒤와 이후 30분마다 실행됩니다. 업데이트 창에서 끌 수 있습니다. **0.1.0 이하**를 쓰고 있다면 [최신 설치 파일](https://github.com/itschurry/CarryDeck/releases/latest)을 한 번 직접 받으세요.
 
-## 버전과 배포
+## 보안
 
-[최신 설치 파일](https://github.com/itschurry/CarryDeck/releases/latest)은 GitHub Releases에서 받습니다. 앱 창 상단에서 현재 버전을 확인할 수 있습니다.
+- **QR 코드와 연결 링크는 비공개로 보관하세요.** 컴퓨터를 제어할 수 있는 토큰이 들어 있습니다.
+- 일반 LAN 연결은 HTTP를 사용합니다. 신뢰하는 네트워크에서만 사용하고 공유기의 `8788` 포트를 외부에 열지 마세요.
+- 설정 파일에는 PC에서 실행할 명령이 들어갈 수 있습니다. 가져오기 전에 내용을 확인하세요.
+- 업데이트 확인은 GitHub에 공개 릴리스 정보를 요청합니다. 연결 토큰이나 버튼 설정을 보내지 않습니다.
 
-- 개발은 `develop`에서 합니다. 기능이나 수정 커밋에서는 `VERSION`을 변경하지 않습니다.
-- 배포 커밋은 `v0.1.0` 형식의 주석 태그로 표시합니다. 이후 커밋 3개가 추가되면 앱 버전은 `0.1.0+3`입니다. `python app_version.py`로 확인할 수 있습니다. 설치 파일에는 빌드 시점의 버전이 들어가므로 Git이 필요 없습니다.
-- `main`은 배포 때만 `develop`까지 fast-forward합니다. 직접 커밋, squash, 병합 커밋은 사용하지 않습니다.
+## 문서
 
-배포할 때는 전체 이력과 태그가 있는 저장소에서 다음 명령을 실행합니다. 예시는 다음 패치 버전입니다.
+| 문서 | 내용 |
+| --- | --- |
+| [사용 안내](docs/GUIDE.md) | 연결, 운영체제별 동작, CarryShell 연동, 프로필과 백업 |
+| [설정 파일](docs/GUIDE.md#설정-파일-위치와-형식) | 설정 경로, 버튼 종류, 단축키와 명령 예시 |
+| [개발과 배포](docs/DEVELOPMENT.md) | Python 환경, 테스트, 운영체제별 빌드, 버전 규칙 |
 
-```bash
-git switch develop
-git pull --ff-only
-./scripts/release.sh 0.1.1
-```
-
-버전은 `X.Y.Z` 형식으로 입력하고 마지막 배포보다 높은 번호를 지정합니다. 변경 목록을 확인하고 승인하면 스크립트가 테스트를 실행하고 `VERSION`을 올리는 커밋과 주석 태그를 만듭니다. 두 브랜치와 태그는 한 번에 푸시합니다.
-
-푸시한 태그와 현재 커밋이 일치하는지 확인하고 위의 macOS와 Windows 빌드를 다시 실행하세요. 설치 파일과 두 ZIP 파일을 같은 태그의 GitHub Releases에 첨부합니다. 이전 배포 파일을 덮어쓰지 않도록 각 배포에 새 태그를 사용합니다.
+버그와 제안은 [Issues](https://github.com/itschurry/CarryDeck/issues)에 남겨 주세요. 코드 변경은 `develop` 브랜치로 Pull Request를 보내 주세요.
