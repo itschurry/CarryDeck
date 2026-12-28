@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 import server
+import window_focus
 from .config_utils import (
     ACTION_OPTIONS, BUILTIN_IDS, COLOR_OPTIONS, ICON_OPTIONS, SYSTEM_OPTIONS,
     build_shell_value, button_summary, make_button_id, normalize_url, shell_defaults, split_shell_value,
@@ -475,6 +476,22 @@ class ButtonEditorDialog(QDialog):
         form.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
         form.addRow("대상", self.value_stack)
 
+        self.focus_check = QCheckBox("이미 열려 있으면 앞으로 가져오기")
+        self.focus_check.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.focus_check.toggled.connect(self._on_field_changed)
+        self.focus_check.setToolTip("열려 있는 창이나 탭이 없으면 새로 엽니다.")
+        self.focus_options = QWidget()
+        options_layout = QVBoxLayout(self.focus_options)
+        options_layout.setContentsMargins(0, 6, 0, 0)
+        options_layout.setSpacing(8)
+        options_layout.addWidget(self.focus_check)
+        app_box.insertWidget(2, self.focus_options)
+        self.tab_title = QLineEdit()
+        self.tab_title.setPlaceholderText("탭 제목에 포함된 문구 (홈 주소는 생략 가능)")
+        self.tab_title.setToolTip("Windows에서 특정 영상이나 문서를 찾으려면 제목의 고유한 부분을 입력하세요.")
+        self.tab_title.textChanged.connect(self._on_field_changed)
+        options_layout.addWidget(self.tab_title)
+
         # 아이콘 선택
         icon_col = QVBoxLayout()
         icon_col.setContentsMargins(0, 0, 0, 0)
@@ -697,12 +714,21 @@ class ButtonEditorDialog(QDialog):
         (self.color_radios.get(color) or self.color_radios["gray"]).setChecked(True)
         self.new_row_check.setChecked(bool(b.get("newRow")))
         self.confirm_check.setChecked(bool(b.get("confirm")))
+        self.focus_check.setChecked(b.get("focusExisting", False))
+        self.tab_title.setText(b.get("tabTitle", ""))
+        self._show_focus_options(b)
         self.preview.update_button(b)
         self._loading = False
 
     def _show_value_page(self, kind):
         index = {"app": 0, "url": 1, "key": 2, "system": 3, "shell": 4, "output": 4}.get(kind, 0)
         self.value_stack.setCurrentIndex(index)
+        if kind in ("app", "url", "system"):
+            self.value_stack.currentWidget().layout().insertWidget(2, self.focus_options)
+
+    def _show_focus_options(self, b):
+        self.focus_options.setVisible(window_focus.supports(b["type"], b["value"]))
+        self.tab_title.setVisible(server.WINDOWS and b["type"] == "url" and self.focus_check.isChecked())
 
     def _on_global_changed(self):
         if self._loading:
@@ -731,6 +757,8 @@ class ButtonEditorDialog(QDialog):
         if kind not in ("shell", "output"):
             b.pop("_shell_error", None)
         self._loading = True
+        self.tab_title.clear()
+        self.focus_check.setChecked(False)
         self._show_value_page(kind)
         if kind == "app":
             self.app_edit.setText(b["value"] if isinstance(b.get("value"), str) and not b["value"].startswith("http") else "")
@@ -808,6 +836,20 @@ class ButtonEditorDialog(QDialog):
             b["confirm"] = True
         else:
             b.pop("confirm", None)
+
+        if not window_focus.supports(kind, b["value"]):
+            self.focus_check.blockSignals(True)
+            self.focus_check.setChecked(False)
+            self.focus_check.blockSignals(False)
+        self._show_focus_options(b)
+        if self.focus_check.isChecked():
+            b["focusExisting"] = True
+        else:
+            b.pop("focusExisting", None)
+        if kind == "url" and b.get("focusExisting") and self.tab_title.text().strip():
+            b["tabTitle"] = self.tab_title.text().strip()
+        else:
+            b.pop("tabTitle", None)
 
         self.preview.update_button(b)
         row = self.list_widget.currentRow()

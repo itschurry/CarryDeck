@@ -25,6 +25,7 @@ from socketserver import TCPServer
 from urllib.parse import unquote, urljoin, urlparse
 
 import windows_actions
+import window_focus
 
 ROOT = Path(__file__).resolve().parent
 WINDOWS = sys.platform == "win32"
@@ -277,6 +278,10 @@ def validate_config(cfg):
             raise DeckError(f"{bid}: value는 문자열이어야 합니다")
         if kind == "system" and value not in SYSTEM_ACTIONS:
             raise DeckError(f"{bid}: 모르는 system 동작입니다: {value}")
+        if not isinstance(b.get("focusExisting", False), bool):
+            raise DeckError(f"{bid}: focusExisting은 true 또는 false여야 합니다")
+        if not isinstance(b.get("tabTitle", ""), str):
+            raise DeckError(f"{bid}: tabTitle은 문자열이어야 합니다")
         if kind == "key":
             parse_key(value)
     return cfg
@@ -551,6 +556,15 @@ def execute(button, cfg):
     if isinstance(value, list):
         server = str(cfg.get("server", ""))
         value = [v.replace("{server}", server) for v in value]
+    if button.get("focusExisting") and window_focus.supports(kind, value):
+        try:
+            target = value
+            if kind == "system":
+                target = windows_actions.default_browser() if WINDOWS else HELPER.send("browser")
+            if target and window_focus.activate(target, kind == "url", button.get("tabTitle", ""), WINDOWS):
+                return None
+        except OSError as exc:
+            raise DeckError(str(exc)) from exc
     if WINDOWS and kind not in ("shell", "output"):
         try:
             return windows_actions.execute(kind, value)

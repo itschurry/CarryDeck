@@ -13,4 +13,5 @@ a = Analysis([str(root / 'desktop.py')], datas=[
 exe = EXE(PYZ(a.pure), a.scripts, [], exclude_binaries=True, name='CarryDeck', console=False, icon=icon)
 coll = COLLECT(exe, a.binaries, a.datas, name='CarryDeck')
 app = BUNDLE(coll, name='CarryDeck.app', icon=icon, bundle_identifier='com.itschurry.carrydeck.desktop',
-             version=base, info_plist={'CFBundleVersion': base, 'CarryDeckVersion': version})
+             version=base, info_plist={'CFBundleVersion': base, 'CarryDeckVersion': version,
+             'NSAppleEventsUsageDescription': '열려 있는 웹사이트 탭을 찾아 앞으로 가져옵니다.'})

@@ -96,6 +96,41 @@ class EditorDialogTest(unittest.TestCase):
         shutil.copyfile(ROOT / "config.json", path)
         return path
 
+    @patch.object(server, "WINDOWS", True)
+    def test_focus_option_per_button(self):
+        path = self._make_config()
+        dlg = editor.ButtonEditorDialog(path)
+        dlg.list_widget.setCurrentRow(0)
+        self.assertFalse(dlg.focus_options.isHidden())
+        self.assertFalse(dlg.focus_check.isChecked())
+        dlg.focus_check.click()
+        self.assertTrue(dlg.tab_title.isHidden())
+        dlg.list_widget.setCurrentRow(5)
+        self.assertFalse(dlg.focus_check.isChecked())
+        dlg.focus_check.click()
+        self.assertTrue(dlg.buttons[5]["focusExisting"])
+        dlg.system_combo.setCurrentIndex(dlg.system_combo.findData("mute"))
+        self.assertTrue(dlg.focus_options.isHidden())
+        self.assertNotIn("focusExisting", dlg.buttons[5])
+        dlg.list_widget.setCurrentRow(6)
+        self.assertTrue(dlg.tab_title.isHidden())
+        dlg.focus_check.click()
+        self.assertFalse(dlg.tab_title.isHidden())
+        dlg.tab_title.setText("  YouTube  ")
+        with patch.object(server, "warm_icons"):
+            dlg._save_and_close()
+
+        reopened = editor.ButtonEditorDialog(path)
+        self.assertTrue(reopened.buttons[0]["focusExisting"])
+        reopened.list_widget.setCurrentRow(6)
+        self.assertTrue(reopened.focus_check.isChecked())
+        self.assertEqual(reopened.tab_title.text(), "YouTube")
+        reopened.focus_check.click()
+        self.assertNotIn("tabTitle", reopened.buttons[6])
+        self.assertNotIn("focusExisting", reopened.buttons[6])
+        reopened._save_and_close()
+        self.assertNotIn("focusExisting", server.load_config(path)["buttons"][6])
+
     def test_add_edit_reorder_and_save(self):
         path = self._make_config()
         dlg = editor.ButtonEditorDialog(path)
