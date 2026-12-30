@@ -1,0 +1,5 @@
+업데이트 소식입니다 😊
+이제 macOS와 Windows 10/11 모두 지원합니다.
+
+다운로드 및 사용법
+https://github.com/itschurry/CarryDeck
