@@ -12,18 +12,19 @@ from PySide6.QtCore import QSettings, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QDesktopServices, QIcon, QPixmap
 from PySide6.QtNetwork import QLocalServer, QLocalSocket, QNetworkInterface
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QHBoxLayout, QLabel, QMenu, QMessageBox,
+    QApplication, QCheckBox, QHBoxLayout, QLabel, QMenu, QMessageBox,
     QPushButton, QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
 import editor
 import server
 from app_version import app_version
+from editor.style import COMBO_STYLE, ElidedComboBox
 from updates import UpdateDialog
 
 CONFIG = server.STATE_DIR / "config.json"
 ICON = server.ROOT / "web/icon.png"
-STYLE = """
+STYLE = COMBO_STYLE + """
 QWidget#window { background: #f3efe8; }
 QLabel, QPushButton, QComboBox, QCheckBox { color: #262421; font-size: 14px; }
 QCheckBox { spacing: 7px; font-weight: 600; }
@@ -32,6 +33,7 @@ QLabel#logo { font-size: 21px; font-weight: 900; letter-spacing: 0px; }
 QLabel#version { color: #706a62; font-size: 13px; }
 QLabel#status { color: #246241; background: #dcebdc; border-radius: 13px;
                 font-size: 13px; font-weight: 600; padding: 5px 12px; }
+QLabel#status[waiting="true"] { color: #745118; background: #f8e6c3; }
 QLabel#title { font-size: 23px; font-weight: 700; }
 QLabel#help, QLabel#note { color: #615c55; }
 QLabel#note { font-size: 13px; }
@@ -41,6 +43,7 @@ QComboBox, QPushButton { background: #fffcf7; border: 1px solid #d0c9bf;
 QComboBox { font-size: 13px; }
 QComboBox:hover, QPushButton:hover { background: #e8e2d8; }
 QPushButton:pressed { background: #dcd4c9; }
+QPushButton:disabled, QComboBox:disabled { color: #807970; background: #eee9e1; }
 QPushButton#copy { background: #292724; color: white; border-color: #292724; }
 QPushButton#copy:hover { background: #46423d; }
 QPushButton#copy:pressed, QPushButton#copy:disabled { background: #716b62; }
@@ -133,8 +136,9 @@ class DeckWindow(QWidget):
         self.help = label("", "help")
         details.addWidget(self.help)
         details.addSpacing(5)
-        self.network = QComboBox()
-        self.network.setFixedWidth(268)
+        self.network = ElidedComboBox()
+        self.network.setFixedWidth(292)
+        self.network.setPlaceholderText("사용 가능한 네트워크 없음")
         self.network.currentIndexChanged.connect(self.update_link)
         details.addWidget(self.network)
         self.copy = button("링크 복사", "copy", self.copy_link)
@@ -252,9 +256,9 @@ class DeckWindow(QWidget):
         self.network.blockSignals(True)
         self.network.clear()
         for ip, name in options.items():
-            self.network.addItem(f"{name[:12]}   ·   {ip}:{self.httpd.server_port}", ip)
-        if previous in options:
-            self.network.setCurrentIndex(self.network.findData(previous))
+            self.network.addItem(f"{ip}:{self.httpd.server_port}  ·  {name}", ip)
+        if options:
+            self.network.setCurrentIndex(self.network.findData(previous) if previous in options else 0)
         self.network.blockSignals(False)
         self.network.setEnabled(bool(options))
         self.copy.setEnabled(bool(options))
@@ -262,6 +266,10 @@ class DeckWindow(QWidget):
 
     def update_link(self):
         ip = self.network.currentData()
+        self.network.setToolTip(self.network.currentText())
+        self.status.setProperty("waiting", not ip)
+        self.status.style().unpolish(self.status)
+        self.status.style().polish(self.status)
         if not ip:
             self.status.setText("네트워크 대기 중")
             self.help.setText("컴퓨터를 Wi-Fi 또는 유선 네트워크에\n연결하면 QR 코드가 나타납니다.")

@@ -3,13 +3,18 @@ import copy
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
-    QPushButton, QVBoxLayout,
+    QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QListWidget, QScrollArea,
+    QPushButton, QVBoxLayout, QWidget,
 )
 
 from .presets import build_presets
 from .preview import draw_icon_pixmap, preview_palette
 from .style import EDITOR_STYLE
+
+
+class PresetCheckBox(QCheckBox):
+    def hitButton(self, pos):
+        return self.rect().contains(pos)
 
 
 class PresetPickerDialog(QDialog):
@@ -18,7 +23,7 @@ class PresetPickerDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.presets = build_presets()
-        self._checked = {}  # (cat_idx, item_idx) -> bool
+        self._checked = set()
         self.setObjectName("editor")
         self.setWindowTitle("단축키 프리셋 추가")
         self.setStyleSheet(EDITOR_STYLE)
@@ -66,11 +71,8 @@ class PresetPickerDialog(QDialog):
         sel_bar.addWidget(self.clear_all_btn)
         right.addLayout(sel_bar)
 
-        self.item_list = QListWidget()
-        self.item_list.setObjectName("buttonList")
-        self.item_list.setIconSize(QSize(16, 16))
-        self.item_list.itemChanged.connect(self._on_item_toggled)
-        self.item_list.itemClicked.connect(self._toggle_clicked_item)
+        self.item_list = QScrollArea()
+        self.item_list.setWidgetResizable(True)
         right.addWidget(self.item_list, 1)
         body.addLayout(right, 1)
         root.addLayout(body, 1)
@@ -107,53 +109,41 @@ class PresetPickerDialog(QDialog):
         if not (0 <= cat_idx < len(self.presets)):
             return
         name, items = self.presets[cat_idx]
-        self.cat_heading.setText(f"{name} 기본 단축키")
-        self.item_list.blockSignals(True)
-        self.item_list.clear()
+        self.cat_heading.setText(name if name.endswith("단축키") else f"{name} 기본 단축키")
+        panel = QWidget()
+        panel.setObjectName("presets")
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(8)
+        self.checks = []
         for idx, entry in enumerate(items):
+            key = (cat_idx, idx)
             _, _, fg = preview_palette(entry)
-            it = QListWidgetItem(
-                QIcon(draw_icon_pixmap(entry["icon"], fg, 16)),
-                f"{entry['label']}   ·   {entry['value']}",
-            )
-            it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            checked = self._checked.get((cat_idx, idx), False)
-            it.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
-            it.setData(Qt.ItemDataRole.UserRole, (cat_idx, idx))
-            self.item_list.addItem(it)
-        self.item_list.blockSignals(False)
+            box = PresetCheckBox(f"{entry['label']}   ·   {entry['value']}".replace("&", "&&"))
+            box.setAttribute(Qt.WA_LayoutUsesWidgetRect)
+            box.setIcon(QIcon(draw_icon_pixmap(entry["icon"], fg, 16)))
+            box.setIconSize(QSize(16, 16))
+            box.setCursor(Qt.PointingHandCursor)
+            box.setChecked(key in self._checked)
+            box.toggled.connect(lambda checked, k=key: self._toggle(k, checked))
+            layout.addWidget(box)
+            self.checks.append(box)
+        layout.addStretch()
+        self.item_list.setWidget(panel)
 
-    def _toggle_clicked_item(self, item):
-        # 체크박스 밖의 텍스트를 클릭해도 편하게 토글되도록 합니다.
-        pos = self.item_list.viewport().mapFromGlobal(self.cursor().pos())
-        if pos.x() > 34:
-            new_state = (
-                Qt.CheckState.Unchecked
-                if item.checkState() == Qt.CheckState.Checked
-                else Qt.CheckState.Checked
-            )
-            item.setCheckState(new_state)
-
-    def _on_item_toggled(self, item):
-        key = item.data(Qt.ItemDataRole.UserRole)
-        if key is not None:
-            self._checked[key] = item.checkState() == Qt.CheckState.Checked
-            self._update_summary()
-
-    def _set_all_in_cat(self, state):
-        cat_idx = self.cat_list.currentRow()
-        if not (0 <= cat_idx < len(self.presets)):
-            return
-        self.item_list.blockSignals(True)
-        for idx in range(self.item_list.count()):
-            it = self.item_list.item(idx)
-            it.setCheckState(Qt.CheckState.Checked if state else Qt.CheckState.Unchecked)
-            self._checked[(cat_idx, idx)] = state
-        self.item_list.blockSignals(False)
+    def _toggle(self, key, checked):
+        if checked:
+            self._checked.add(key)
+        else:
+            self._checked.discard(key)
         self._update_summary()
 
+    def _set_all_in_cat(self, state):
+        for box in self.checks:
+            box.setChecked(state)
+
     def _update_summary(self):
-        count = sum(1 for v in self._checked.values() if v)
+        count = len(self._checked)
         self.add_btn.setEnabled(count > 0)
         self.selected_count.setText(f"{count}개 선택됨" if count else "선택된 프리셋 없음")
 
@@ -161,7 +151,7 @@ class PresetPickerDialog(QDialog):
         chosen = []
         for cat_idx, (_, items) in enumerate(self.presets):
             for idx, entry in enumerate(items):
-                if self._checked.get((cat_idx, idx)):
+                if (cat_idx, idx) in self._checked:
                     chosen.append(copy.deepcopy(entry))
         if chosen and self.new_row_first.isChecked():
             chosen[0]["newRow"] = True

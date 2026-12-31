@@ -97,6 +97,22 @@ class DialogTests(unittest.TestCase):
         self.assertTrue(again.timer.isActive())
         again.timer.stop()
 
+    def test_automatic_then_manual_check_fits_result_and_error(self):
+        from desktop import STYLE
+        self.parent.setStyleSheet(STYLE)
+        self.dialog.check()
+        self.respond()
+        self.dialog.show_check()
+        for status in (200, 500):
+            self.dialog.check()
+            self.app.processEvents()
+            self.respond(status=status)
+            self.app.processEvents()
+            details = self.dialog.details
+            self.assertGreaterEqual(details.height(), details.heightForWidth(details.width()))
+            for button in (self.dialog.page, self.dialog.retry):
+                self.assertGreaterEqual(button.height(), button.sizeHint().height())
+
     def test_failure_is_not_reported_as_current(self):
         for status in (None, 403, 429, 500, 200):
             with self.subTest(status=status):

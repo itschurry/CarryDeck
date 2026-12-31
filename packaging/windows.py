@@ -41,9 +41,9 @@ if wheels.exists():
 subprocess.run([sys.executable, "-m", "pip", "download", "-r", "requirements.txt",
                 "--only-binary=:all:", "--platform", "win_amd64", "--python-version", "312",
                 "--implementation", "cp", "--dest", str(wheels)], check=True)
-modules = ("Core", "Gui", "Network", "Widgets")
+modules = ("Core", "Gui", "Network", "Widgets", "Svg")
 qt = {"pyside6.abi3.dll", "plugins/platforms/qwindows.dll", "plugins/styles/qmodernwindowsstyle.dll",
-      "plugins/tls/qschannelbackend.dll"}
+      "plugins/tls/qschannelbackend.dll", "plugins/imageformats/qsvg.dll", "plugins/iconengines/qsvgicon.dll"}
 qt.update(f"Qt6{m}.dll" for m in modules)
 qt.update(f"Qt{m}.pyd" for m in modules)
 for wheel in wheels.glob("*.whl"):

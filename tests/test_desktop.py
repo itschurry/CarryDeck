@@ -14,7 +14,7 @@ DRIVER = """
 import sys
 import desktop
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QLabel, QPushButton, QSystemTrayIcon
+from PySide6.QtWidgets import QLabel, QPushButton, QStyleOptionComboBox, QSystemTrayIcon
 
 mode = sys.argv[1]
 desktop.server.warm_up = lambda cfg: None
@@ -33,6 +33,18 @@ def opened(window):
     assert window.show_action.text() == "CarryDeck 열기"
     assert not window.qr.pixmap().isNull()
     assert window.url.endswith('#token=' + window.httpd.RequestHandlerClass.token)
+    if mode == "default":
+        desktop.addresses = lambda: {}
+        window.refresh()
+        assert window.status.property("waiting") and not window.copy.isEnabled()
+        name = "Thunderbolt Bridge " * 4
+        desktop.addresses = lambda: {"192.168.100.100": name}
+        window.refresh()
+        option = QStyleOptionComboBox()
+        window.network.initStyleOption(option)
+        assert option.currentText.startswith(f"192.168.100.100:{window.httpd.server_port}")
+        assert option.currentText.endswith("…") and window.network.toolTip().endswith(name)
+        assert not window.status.property("waiting") and window.copy.isEnabled()
     print(window.httpd.server_port, flush=True)
     QTimer.singleShot(50, lambda: exercise(window))
 

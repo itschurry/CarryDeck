@@ -1,7 +1,9 @@
 import hashlib
+import json
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QPainter, QPixmap
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QCheckBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
     QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
@@ -11,160 +13,25 @@ import server
 from .config_utils import BUILTIN_IDS, COLOR_HEX
 
 
+def _load_icons():
+    """웹 리모컨과 같은 SVG 원본을 사용합니다."""
+    page = (server.ROOT / "web/index.html").read_text(encoding="utf-8")
+    data = page.partition('<script id="deck-icons" type="application/json">')[2]
+    return json.loads(data.partition("</script>")[0])
+
+
+ICONS = _load_icons()
+
+
 def draw_icon_pixmap(name, color_hex="#262421", size=18):
-    """추가 Qt 모듈 없이 내장 아이콘을 깔끔하게 그립니다."""
-    dpr = 2
-    px = QPixmap(size * dpr, size * dpr)
-    px.setDevicePixelRatio(dpr)
-    px.fill(Qt.GlobalColor.transparent)
-    p = QPainter(px)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    scale = size / 24.0
-    p.scale(scale, scale)
-    color = QColor(color_hex)
-    fill_soft = QColor(color)
-    fill_soft.setAlpha(45)
-    pen = QPen(color, 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
-    p.setPen(pen)
-    p.setBrush(Qt.BrushStyle.NoBrush)
-
-    if name == "folder":
-        path = QPainterPath()
-        path.moveTo(2, 4)
-        for x, y in [(10, 4), (12, 7), (22, 7), (22, 20), (2, 20)]:
-            path.lineTo(x, y)
-        path.closeSubpath()
-        p.drawPath(path)
-    elif name == "spark":
-        for x1, y1, x2, y2 in (
-            (12, 3, 12, 21), (3, 12, 21, 12), (5.5, 5.5, 18.5, 18.5), (18.5, 5.5, 5.5, 18.5)
-        ):
-            p.drawLine(QPointF(x1, y1), QPointF(x2, y2))
-    elif name == "star":
-        path = QPainterPath()
-        path.moveTo(12, 2.5)
-        path.quadTo(13.5, 10.5, 21.5, 12)
-        path.quadTo(13.5, 13.5, 12, 21.5)
-        path.quadTo(10.5, 13.5, 2.5, 12)
-        path.quadTo(10.5, 10.5, 12, 2.5)
-        p.fillPath(path, color)
-    elif name == "rise":
-        path = QPainterPath()
-        path.moveTo(4, 19)
-        path.quadTo(8, 5, 12, 5)
-        path.quadTo(16, 5, 20, 19)
-        p.drawPath(path)
-    elif name == "chat":
-        p.setBrush(fill_soft)
-        p.drawRoundedRect(QRectF(3.5, 4.5, 17, 12.5), 4, 4)
-        p.drawLine(QPointF(8, 17), QPointF(6.5, 20.5))
-        p.drawLine(QPointF(6.5, 20.5), QPointF(11.5, 17))
-    elif name == "terminal":
-        p.drawLine(QPointF(4, 6), QPointF(10.5, 11))
-        p.drawLine(QPointF(10.5, 11), QPointF(4, 16))
-        p.drawLine(QPointF(12.5, 18), QPointF(20.5, 18))
-    elif name == "globe":
-        p.drawEllipse(QRectF(3, 3, 18, 18))
-        p.drawEllipse(QRectF(7.8, 3, 8.4, 18))
-        p.drawLine(QPointF(3.8, 9), QPointF(20.2, 9))
-        p.drawLine(QPointF(3.8, 15), QPointF(20.2, 15))
-    elif name == "video":
-        p.setBrush(fill_soft)
-        p.drawRoundedRect(QRectF(2.5, 5, 19, 14), 4, 4)
-        tri = QPainterPath()
-        tri.moveTo(10, 8.8)
-        tri.lineTo(16, 12)
-        tri.lineTo(10, 15.2)
-        tri.closeSubpath()
-        p.fillPath(tri, color)
-    elif name == "at":
-        p.drawEllipse(QRectF(8, 8, 8, 8))
-        p.drawArc(QRectF(3, 3, 18, 18), 30 * 16, 290 * 16)
-    elif name == "branch":
-        p.drawEllipse(QRectF(5, 4, 4, 4))
-        p.drawEllipse(QRectF(5, 16, 4, 4))
-        p.drawEllipse(QRectF(15, 7, 4, 4))
-        p.drawLine(QPointF(7, 8), QPointF(7, 16))
-        path = QPainterPath()
-        path.moveTo(17, 11)
-        path.cubicTo(17, 15, 7, 12, 7, 16)
-        p.drawPath(path)
-    elif name == "code":
-        p.drawLine(QPointF(8.5, 7), QPointF(3.5, 12))
-        p.drawLine(QPointF(3.5, 12), QPointF(8.5, 17))
-        p.drawLine(QPointF(15.5, 7), QPointF(20.5, 12))
-        p.drawLine(QPointF(20.5, 12), QPointF(15.5, 17))
-        p.drawLine(QPointF(13.5, 5.5), QPointF(10.5, 18.5))
-    elif name == "server":
-        p.setBrush(fill_soft)
-        p.drawRoundedRect(QRectF(3.5, 4, 17, 6.5), 2, 2)
-        p.drawRoundedRect(QRectF(3.5, 13.5, 17, 6.5), 2, 2)
-        p.drawLine(QPointF(11, 7.2), QPointF(17, 7.2))
-        p.drawLine(QPointF(11, 16.7), QPointF(17, 16.7))
-    elif name == "panes":
-        p.setBrush(fill_soft)
-        p.drawRoundedRect(QRectF(3.5, 4.5, 17, 15), 2.5, 2.5)
-        p.drawLine(QPointF(11.5, 4.5), QPointF(11.5, 19.5))
-        p.drawLine(QPointF(11.5, 12), QPointF(20.5, 12))
-    elif name == "box":
-        path = QPainterPath()
-        path.moveTo(12, 3.2)
-        path.lineTo(19.8, 7.5)
-        path.lineTo(19.8, 16.5)
-        path.lineTo(12, 20.8)
-        path.lineTo(4.2, 16.5)
-        path.lineTo(4.2, 7.5)
-        path.closeSubpath()
-        p.fillPath(path, fill_soft)
-        p.drawPath(path)
-        p.drawLine(QPointF(4.2, 7.5), QPointF(12, 12))
-        p.drawLine(QPointF(19.8, 7.5), QPointF(12, 12))
-        p.drawLine(QPointF(12, 12), QPointF(12, 20.8))
-    elif name == "chip":
-        p.setBrush(fill_soft)
-        p.drawRoundedRect(QRectF(6.5, 6.5, 11, 11), 2, 2)
-        p.setBrush(color)
-        p.drawRoundedRect(QRectF(10, 10, 4, 4), 1, 1)
-        for v in (9.5, 14.5):
-            p.drawLine(QPointF(v, 3), QPointF(v, 6))
-            p.drawLine(QPointF(v, 18), QPointF(v, 21))
-            p.drawLine(QPointF(3, v), QPointF(6, v))
-            p.drawLine(QPointF(18, v), QPointF(21, v))
-    elif name == "mute":
-        sp = QPainterPath()
-        sp.moveTo(3, 9)
-        sp.lineTo(7, 9)
-        sp.lineTo(12, 5)
-        sp.lineTo(12, 19)
-        sp.lineTo(7, 15)
-        sp.lineTo(3, 15)
-        sp.closeSubpath()
-        p.fillPath(sp, color)
-        p.drawLine(QPointF(16, 9.5), QPointF(21, 14.5))
-        p.drawLine(QPointF(21, 9.5), QPointF(16, 14.5))
-    elif name == "play":
-        tri = QPainterPath()
-        tri.moveTo(3.5, 6)
-        tri.lineTo(12.5, 12)
-        tri.lineTo(3.5, 18)
-        tri.closeSubpath()
-        p.fillPath(tri, color)
-        p.fillRect(QRectF(15, 6, 2.4, 12), color)
-        p.fillRect(QRectF(19, 6, 2.4, 12), color)
-    elif name == "capture":
-        for x, y, dx, dy in ((4, 4, 4.5, 4.5), (20, 4, -4.5, 4.5), (4, 20, 4.5, -4.5), (20, 20, -4.5, -4.5)):
-            p.drawLine(QPointF(x, y), QPointF(x + dx, y))
-            p.drawLine(QPointF(x, y), QPointF(x, y + dy))
-    elif name == "lock":
-        p.drawArc(QRectF(7.5, 3.5, 9, 10), 0, 180 * 16)
-        p.setBrush(fill_soft)
-        p.drawRoundedRect(QRectF(5, 9.5, 14, 11), 2.5, 2.5)
-    else:  # key
-        p.setBrush(fill_soft)
-        p.drawRoundedRect(QRectF(4.5, 4.5, 15, 15), 4, 4)
-
-    p.end()
-    return px
+    paths = ICONS.get(name, ICONS["key"]).replace("currentColor", color_hex)
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">{paths}</svg>'
+    pixmap = QPixmap(size * 2, size * 2)
+    pixmap.fill(Qt.transparent)
+    with QPainter(pixmap) as painter:
+        QSvgRenderer(svg.encode()).render(painter)
+    pixmap.setDevicePixelRatio(2)
+    return pixmap
 
 
 def preview_palette(b):
@@ -200,6 +67,29 @@ def cached_official_pixmap(b, size=28):
     return None
 
 
+class ElidedLabel(QLabel):
+    """실제 표시 폭에 맞춰 끝을 줄이고 전체 문구를 툴팁에 유지합니다."""
+
+    def __init__(self):
+        super().__init__()
+        self.full_text = ""
+        self.setTextFormat(Qt.PlainText)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+
+    def set_full_text(self, text):
+        self.full_text = text
+        self.setToolTip(text)
+        self.setAccessibleName(text)
+        self._fit()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit()
+
+    def _fit(self):
+        self.setText(self.fontMetrics().elidedText(self.full_text, Qt.ElideRight, self.contentsRect().width()))
+
+
 class KeycapPreview(QFrame):
     """선택한 버튼이 아이패드에서 어떤 느낌으로 보일지 보여 주는 미니 키캡입니다."""
 
@@ -210,12 +100,11 @@ class KeycapPreview(QFrame):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 10)
         layout.setSpacing(4)
-        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.setAlignment(Qt.AlignmentFlag.AlignVCenter)
         self.glyph = QLabel()
         self.glyph.setObjectName("keycapGlyph")
         self.glyph.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.text = QLabel()
-        self.text.setTextFormat(Qt.PlainText)
+        self.text = ElidedLabel()
         self.text.setObjectName("keycapText")
         self.text.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.glyph)
@@ -234,10 +123,8 @@ class KeycapPreview(QFrame):
         else:
             self.glyph.setPixmap(draw_icon_pixmap(b.get("icon", "key"), fg, 28))
         label = b.get("label", b.get("id", "")).strip() or "(이름 없음)"
-        if len(label) > 10:
-            label = label[:9] + "…"
-        self.text.setText(label)
         self.text.setStyleSheet(f"QLabel#keycapText {{ color: {fg}; font-size: 12px; font-weight: 700; border: 0; background: transparent; }}")
+        self.text.set_full_text(label)
 
 
 def deck_rows(buttons, columns, folder=""):
@@ -283,19 +170,33 @@ class DeckPreview(QDialog):
         self.back = QPushButton("‹ 돌아가기")
         self.back.clicked.connect(lambda: self._show_folder(""))
         top.addWidget(self.back)
-        self.heading = QLabel()
-        self.heading.setTextFormat(Qt.PlainText)
+        self.heading = ElidedLabel()
         top.addWidget(self.heading, 1)
         self.portrait = QCheckBox("세로 화면 (최대 3열)")
-        self.portrait.toggled.connect(self._draw)
+        self.portrait.toggled.connect(self._rotate)
         top.addWidget(self.portrait)
         layout.addLayout(top)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         layout.addWidget(self.scroll)
-        hint = QLabel("폴더를 눌러 안쪽 버튼을 볼 수 있습니다. 미리보기에서는 동작을 실행하지 않습니다.")
+        hint = QLabel("폴더만 열 수 있습니다. 버튼 동작은 실행되지 않습니다.")
         hint.setObjectName("sub")
+        hint.setWordWrap(True)
         layout.addWidget(hint)
+        self._draw()
+
+    def _rotate(self, portrait):
+        if portrait:
+            self.landscape = self.geometry()
+            screen = self.screen().availableGeometry()
+            rect = self.geometry()
+            rect.setWidth(430)
+            rect.setHeight(min(800, screen.height() - 80))
+            rect.moveCenter(self.landscape.center())
+            rect.moveTop(max(screen.top() + 40, min(rect.top(), screen.bottom() - rect.height())))
+            self.setGeometry(rect)
+        else:
+            self.setGeometry(self.landscape)
         self._draw()
 
     def _show_folder(self, name):
@@ -304,7 +205,7 @@ class DeckPreview(QDialog):
 
     def _draw(self):
         cols = min(3, self.columns) if self.portrait.isChecked() else self.columns
-        self.heading.setText(f"{self.folder or '버튼판'}  ·  {cols}열")
+        self.heading.set_full_text(f"{self.folder or '버튼판'}  ·  {cols}열")
         self.back.setVisible(bool(self.folder))
         panel = QWidget()
         panel.setObjectName("deck")
@@ -329,12 +230,11 @@ class DeckPreview(QDialog):
                 pix = cached_official_pixmap(b) or draw_icon_pixmap(b.get("icon", "key"), fg, 28)
                 pix.setDevicePixelRatio(2)
                 icon.setPixmap(pix)
-                title = QLabel()
-                title.setTextFormat(Qt.PlainText)
-                title.setText(b.get("label", b.get("id", "")))
+                title = ElidedLabel()
                 title.setStyleSheet(f"color: {fg}; font-weight: 700;")
-                title.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-                cap.setToolTip(title.text())
+                title.set_full_text(b.get("label", b.get("id", "")))
+                cap.setToolTip(title.full_text)
+                cap.setAccessibleName(title.full_text)
                 for part in (icon, title):
                     part.setAlignment(Qt.AlignCenter)
                     part.setAttribute(Qt.WA_TransparentForMouseEvents)

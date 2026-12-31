@@ -84,7 +84,7 @@ Open **버튼 설정** on the computer. Saved changes appear on the remote withi
 | Group buttons | Enter the same folder name in **폴더** for each button in a profile. |
 | Switch to an open app or tab | Enable **이미 열려 있으면 앞으로 가져오기** for an app, website or default browser button. If no match is found, CarryDeck opens the target as usual. |
 | Prevent accidental presses | Enable **두 번 눌러서 실행** to require a second tap. |
-| Check the layout | Use **전체 미리보기** to preview portrait and landscape layouts. |
+| Check the layout | In **전체 미리보기**, turn on **세로 화면** for a portrait window with up to three columns. Hover over a shortened button name to see it in full. |
 | Move your setup | Use **설정 파일 → 내보내기** and import the JSON file on the other computer. |
 
 ## Updates

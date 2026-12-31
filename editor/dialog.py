@@ -8,7 +8,7 @@ from PySide6.QtCore import QEvent, QSize, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog,
-    QFileDialog, QFormLayout, QInputDialog, QMenu, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QFileDialog, QGridLayout, QInputDialog, QMenu, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMessageBox, QPushButton, QRadioButton,
     QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
 )
@@ -24,7 +24,7 @@ from .preview import DeckPreview, KeycapPreview, draw_icon_pixmap, preview_palet
 from .shortcuts import (
     KEY_CHOICES, MODIFIER_OPTIONS, join_shortcut, qt_key_to_name, qt_modifiers_to_set, split_shortcut,
 )
-from .style import EDITOR_STYLE
+from .style import EDITOR_STYLE, ElidedComboBox
 from .trial import TestDialog
 
 
@@ -190,7 +190,7 @@ class ButtonEditorDialog(QDialog):
         top.setSpacing(14)
         title_box = QVBoxLayout()
         title_box.setSpacing(2)
-        title = QLabel("버튼 커스텀")
+        title = QLabel("버튼 설정")
         title.setObjectName("heading")
         subtitle = QLabel("저장하면 약 5초 안에 기기의 버튼판에 자동 반영됩니다.")
         subtitle.setObjectName("sub")
@@ -203,7 +203,7 @@ class ButtonEditorDialog(QDialog):
         cols_label.setObjectName("section")
         self.columns_spin = QSpinBox()
         self.columns_spin.setRange(1, 8)
-        self.columns_spin.setFixedWidth(64)
+        self.columns_spin.setFixedWidth(76)
         self.columns_spin.valueChanged.connect(self._on_global_changed)
 
         top.addWidget(cols_label)
@@ -213,11 +213,10 @@ class ButtonEditorDialog(QDialog):
         toolbar = QHBoxLayout()
         toolbar.setSpacing(8)
         toolbar.addWidget(QLabel("프로필"))
-        self.profile_combo = QComboBox()
-        self.profile_combo.setMinimumWidth(130)
-        self.profile_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.profile_combo = ElidedComboBox()
+        self.profile_combo.setMinimumWidth(180)
         self.profile_combo.currentTextChanged.connect(self._switch_profile)
-        toolbar.addWidget(self.profile_combo)
+        toolbar.addWidget(self.profile_combo, 1)
         manage = QPushButton("관리")
         profile_menu = QMenu(manage)
         profile_menu.addAction("새 프로필…", lambda: self._edit_profile())
@@ -226,7 +225,7 @@ class ButtonEditorDialog(QDialog):
         self.remove_action = profile_menu.addAction("프로필 삭제…", self._delete_profile)
         manage.setMenu(profile_menu)
         toolbar.addWidget(manage)
-        toolbar.addStretch()
+        toolbar.addStretch(1)
         self.undo_btn = QPushButton("실행 취소")
         self.redo_btn = QPushButton("다시 실행")
         self.undo_btn.clicked.connect(lambda: self._travel(self._undo, self._redo))
@@ -320,32 +319,41 @@ class ButtonEditorDialog(QDialog):
         detail_layout.setContentsMargins(18, 16, 18, 16)
         detail_layout.setSpacing(14)
 
-        # 상단 미리보기 + 이름/종류
-        head_row = QHBoxLayout()
-        head_row.setSpacing(14)
-        self.preview = KeycapPreview()
-        head_row.addWidget(self.preview, alignment=Qt.AlignmentFlag.AlignTop)
+        form = QGridLayout()
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(12)
+        form.setColumnStretch(1, 1)
+        detail_layout.addLayout(form)
+        detail_layout.addStretch()
 
-        basic_form = QFormLayout()
-        basic_form.setSpacing(10)
-        basic_form.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        def add_field(row, text, field, span=2):
+            label = QLabel(text)
+            label.setBuddy(field)
+            label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            label.setMinimumHeight(34)
+            form.addWidget(label, row, 0, Qt.AlignTop)
+            form.addWidget(field, row, 1, 1, span)
+
+        self.preview = KeycapPreview()
+        form.addWidget(self.preview, 0, 2, 2, 1)
         self.label_edit = QLineEdit()
         self.label_edit.setPlaceholderText("버튼에 표시할 이름 (예: Notion)")
         self.label_edit.textChanged.connect(self._on_field_changed)
-        basic_form.addRow("이름", self.label_edit)
+        add_field(0, "이름", self.label_edit, 1)
 
         self.type_combo = QComboBox()
         for code, text in ACTION_OPTIONS:
             self.type_combo.addItem(text, code)
         self.type_combo.currentIndexChanged.connect(self._on_type_changed)
-        basic_form.addRow("동작", self.type_combo)
-        head_row.addLayout(basic_form, 1)
-        detail_layout.addLayout(head_row)
+        add_field(1, "동작", self.type_combo, 1)
 
-        # 타입별 동작 값 입력 영역
-        self.value_stack = QStackedWidget()
+        target = QWidget()
+        target_layout = QVBoxLayout(target)
+        target_layout.setContentsMargins(0, 0, 0, 0)
+        target_layout.setSpacing(6)
+        add_field(2, "대상", target)
 
-        # 0: app
+        # 앱을 선택합니다.
         app_page = QWidget()
         app_box = QVBoxLayout(app_page)
         app_box.setContentsMargins(0, 0, 0, 0)
@@ -370,10 +378,8 @@ class ButtonEditorDialog(QDialog):
         app_hint.setWordWrap(True)
         app_box.addLayout(app_row)
         app_box.addWidget(app_hint)
-        app_box.addStretch()
-        self.value_stack.addWidget(app_page)
 
-        # 1: url
+        # 웹 주소를 입력합니다.
         url_page = QWidget()
         url_box = QVBoxLayout(url_page)
         url_box.setContentsMargins(0, 0, 0, 0)
@@ -386,19 +392,18 @@ class ButtonEditorDialog(QDialog):
         url_hint.setWordWrap(True)
         url_box.addWidget(self.url_edit)
         url_box.addWidget(url_hint)
-        url_box.addStretch()
-        self.value_stack.addWidget(url_page)
 
-        # 2: key
+        # 단축키를 지정합니다.
         key_page = QWidget()
         key_box = QVBoxLayout(key_page)
         key_box.setContentsMargins(0, 0, 0, 0)
         key_box.setSpacing(8)
         mod_row = QHBoxLayout()
-        mod_row.setSpacing(10)
+        mod_row.setSpacing(14)
         self.mod_checks = {}
         for code, text in MODIFIER_OPTIONS:
             cb = QCheckBox(text)
+            cb.setAttribute(Qt.WA_LayoutUsesWidgetRect)
             cb.setCursor(Qt.CursorShape.PointingHandCursor)
             cb.toggled.connect(self._on_field_changed)
             self.mod_checks[code] = cb
@@ -422,10 +427,8 @@ class ButtonEditorDialog(QDialog):
         key_box.addLayout(mod_row)
         key_box.addLayout(key_row)
         key_box.addWidget(self.key_hint)
-        key_box.addStretch()
-        self.value_stack.addWidget(key_page)
 
-        # 3: system
+        # 시스템 동작을 선택합니다.
         sys_page = QWidget()
         sys_box = QVBoxLayout(sys_page)
         sys_box.setContentsMargins(0, 0, 0, 0)
@@ -439,10 +442,8 @@ class ButtonEditorDialog(QDialog):
         sys_hint.setWordWrap(True)
         sys_box.addWidget(self.system_combo)
         sys_box.addWidget(sys_hint)
-        sys_box.addStretch()
-        self.value_stack.addWidget(sys_page)
 
-        # 4: shell / output
+        # 명령 실행과 결과 표시가 같은 입력란을 사용합니다.
         shell_page = QWidget()
         shell_box = QVBoxLayout(shell_page)
         shell_box.setContentsMargins(0, 0, 0, 0)
@@ -469,23 +470,22 @@ class ButtonEditorDialog(QDialog):
         shell_box.addWidget(self.use_shell_check)
         shell_box.addLayout(ssh_row)
         shell_box.addWidget(shell_hint)
-        self.value_stack.addWidget(shell_page)
-
-        form = QFormLayout()
-        form.setSpacing(12)
-        form.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
-        form.addRow("대상", self.value_stack)
+        self.value_pages = {"app": app_page, "url": url_page, "key": key_page,
+                            "system": sys_page, "shell": shell_page}
+        for page in self.value_pages.values():
+            target_layout.addWidget(page)
 
         self.focus_check = QCheckBox("이미 열려 있으면 앞으로 가져오기")
+        self.focus_check.setAttribute(Qt.WA_LayoutUsesWidgetRect)
         self.focus_check.setCursor(Qt.CursorShape.PointingHandCursor)
         self.focus_check.toggled.connect(self._on_field_changed)
         self.focus_check.setToolTip("열려 있는 창이나 탭이 없으면 새로 엽니다.")
         self.focus_options = QWidget()
         options_layout = QVBoxLayout(self.focus_options)
-        options_layout.setContentsMargins(0, 6, 0, 0)
+        options_layout.setContentsMargins(0, 4, 0, 6)
         options_layout.setSpacing(8)
         options_layout.addWidget(self.focus_check)
-        app_box.insertWidget(2, self.focus_options)
+        target_layout.addWidget(self.focus_options)
         self.tab_title = QLineEdit()
         self.tab_title.setPlaceholderText("탭 제목에 포함된 문구 (홈 주소는 생략 가능)")
         self.tab_title.setToolTip("Windows에서 특정 영상이나 문서를 찾으려면 제목의 고유한 부분을 입력하세요.")
@@ -501,14 +501,14 @@ class ButtonEditorDialog(QDialog):
         for code, text in ICON_OPTIONS:
             self.icon_combo.addItem(QIcon(draw_icon_pixmap(code, "#262421", 18)), text, code)
         self.icon_combo.currentIndexChanged.connect(self._on_field_changed)
-        self.icon_hint = QLabel("단축키·명령·시스템 버튼에 쓰이는 단색 기호입니다. 앱·웹 버튼은 공식 아이콘을 자동 표시합니다.")
+        self.icon_hint = QLabel("앱과 웹사이트는 공식 아이콘을 우선 표시합니다.")
         self.icon_hint.setObjectName("sub")
         self.icon_hint.setWordWrap(True)
         icon_col.addWidget(self.icon_combo)
         icon_col.addWidget(self.icon_hint)
         icon_wrap = QWidget()
         icon_wrap.setLayout(icon_col)
-        form.addRow("기본 아이콘", icon_wrap)
+        add_field(3, "기본 아이콘", icon_wrap)
 
         # 색상 선택
         color_row = QHBoxLayout()
@@ -525,17 +525,18 @@ class ButtonEditorDialog(QDialog):
             color_row.addWidget(rb)
         color_row.addStretch()
         color_wrap = QWidget()
+        color_row.setContentsMargins(0, 6, 0, 6)
         color_wrap.setLayout(color_row)
-        form.addRow("색상", color_wrap)
+        add_field(4, "색상", color_wrap)
 
         self.folder_edit = QLineEdit()
-        self.folder_edit.setPlaceholderText("폴더 이름이 같으면 한 버튼으로 묶입니다")
+        self.folder_edit.setPlaceholderText("폴더 이름이 같으면 버튼이 한 폴더에 모입니다")
         self.folder_edit.textChanged.connect(self._on_field_changed)
-        form.addRow("폴더", self.folder_edit)
+        add_field(5, "폴더", self.folder_edit)
 
         # 배치/안전 옵션
         opt_box = QVBoxLayout()
-        opt_box.setSpacing(6)
+        opt_box.setSpacing(10)
         self.new_row_check = QCheckBox("이 버튼부터 새 줄에서 시작")
         self.new_row_check.setCursor(Qt.CursorShape.PointingHandCursor)
         self.new_row_check.toggled.connect(self._on_field_changed)
@@ -545,11 +546,10 @@ class ButtonEditorDialog(QDialog):
         opt_box.addWidget(self.new_row_check)
         opt_box.addWidget(self.confirm_check)
         opt_wrap = QWidget()
+        opt_box.setContentsMargins(0, 6, 0, 2)
         opt_wrap.setLayout(opt_box)
-        form.addRow("옵션", opt_wrap)
+        add_field(6, "옵션", opt_wrap)
 
-        detail_layout.addLayout(form)
-        detail_layout.addStretch()
         scroll.setWidget(detail)
         self.right_stack.addWidget(scroll)
         card_layout.addWidget(self.right_stack)
@@ -678,6 +678,7 @@ class ButtonEditorDialog(QDialog):
             self.right_stack.setCurrentIndex(0)
             return
         self.right_stack.setCurrentIndex(1)
+        self.right_stack.currentWidget().verticalScrollBar().setValue(0)
         self._loading = True
         self.label_edit.setText(b.get("label", b["id"]))
         self.folder_edit.setText(b.get("folder", ""))
@@ -721,10 +722,9 @@ class ButtonEditorDialog(QDialog):
         self._loading = False
 
     def _show_value_page(self, kind):
-        index = {"app": 0, "url": 1, "key": 2, "system": 3, "shell": 4, "output": 4}.get(kind, 0)
-        self.value_stack.setCurrentIndex(index)
-        if kind in ("app", "url", "system"):
-            self.value_stack.currentWidget().layout().insertWidget(2, self.focus_options)
+        active = "shell" if kind == "output" else kind
+        for name, page in self.value_pages.items():
+            page.setVisible(name == active)
 
     def _show_focus_options(self, b):
         self.focus_options.setVisible(window_focus.supports(b["type"], b["value"]))

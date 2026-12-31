@@ -5,7 +5,7 @@ from PySide6.QtCore import QTimer, QUrl, Signal, Qt
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
+    QApplication, QCheckBox, QDialog, QHBoxLayout, QLabel, QLayout, QPushButton, QVBoxLayout,
 )
 
 from app_version import RELEASE
@@ -42,9 +42,9 @@ class UpdateDialog(QDialog):
         self.settings = settings
         self.current = QApplication.applicationVersion()
         self.setWindowTitle("CarryDeck 업데이트")
-        self.setMinimumWidth(400)
         self.setStyleSheet("QDialog { background: #f3efe8; }")
         layout = QVBoxLayout(self)
+        layout.setSizeConstraint(QLayout.SetFixedSize)
         layout.setContentsMargins(24, 22, 24, 20)
         layout.setSpacing(12)
         self.heading = QLabel()
@@ -56,6 +56,9 @@ class UpdateDialog(QDialog):
         self.details.setObjectName("help")
         self.details.setTextFormat(Qt.TextFormat.PlainText)
         self.details.setWordWrap(True)
+        self.details.setMinimumWidth(352)
+        self.details.ensurePolished()
+        self.details.setMinimumHeight(2 * self.details.fontMetrics().lineSpacing())
         layout.addWidget(self.details)
         self.auto = QCheckBox("시작할 때와 30분마다 자동 확인")
         self.auto.setChecked(settings.value("autoCheckUpdates", True, type=bool))

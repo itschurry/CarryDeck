@@ -287,6 +287,45 @@ class EditorDialogTest(unittest.TestCase):
         self.assertEqual([len(row) for row in deck_rows(buttons, 3)], [3, 3, 3, 2, 2])
         self.assertEqual([span for b, span in list(deck_rows(buttons, 5))[-1]], [2, 4, 2, 2])
 
+    def test_compact_editor_shows_selected_button_from_top(self):
+        dlg = editor.ButtonEditorDialog(self._make_config())
+        self.addCleanup(dlg.deleteLater)
+        dlg.resize(dlg.minimumSize())
+        dlg.show()
+        self.app.processEvents()
+        scroll = dlg.right_stack.currentWidget()
+        self.assertEqual(scroll.horizontalScrollBar().maximum(), 0)
+        self.assertTrue(dlg.focus_options.rect().contains(dlg.focus_check.geometry()))
+        self.assertEqual(dlg.preview.text.text(), "Claude")
+        dlg.label_edit.setText("프로젝트 전체 빌드 및 실행")
+        self.assertTrue(dlg.preview.text.text().endswith("…"))
+        self.assertEqual(dlg.preview.text.toolTip(), dlg.label_edit.text())
+        scroll.verticalScrollBar().setValue(scroll.verticalScrollBar().maximum())
+        dlg.list_widget.setCurrentRow(1)
+        self.assertEqual(scroll.verticalScrollBar().value(), 0)
+        self.assertEqual(dlg.preview.text.text(), "Gemini")
+
+    def test_preview_orientation_and_label_width(self):
+        from editor.preview import DeckPreview, ElidedLabel, ICONS
+        from editor.config_utils import ICON_OPTIONS
+        self.assertEqual(set(ICONS), {"folder"} | {name for name, _ in ICON_OPTIONS})
+        buttons = server.load_config(self._make_config())["buttons"]
+        buttons[0]["label"] = "프로젝트 전체 빌드 및 실행"
+        preview = DeckPreview(buttons, 8, "기본")
+        self.addCleanup(preview.deleteLater)
+        preview.show()
+        self.app.processEvents()
+        original = preview.size()
+        title = preview.scroll.widget().findChild(ElidedLabel)
+        self.assertTrue(title.text().endswith("…"))
+        self.assertEqual(title.toolTip(), buttons[0]["label"])
+        preview.portrait.click()
+        self.app.processEvents()
+        self.assertGreater(preview.height(), preview.width())
+        self.assertIn("3열", preview.heading.text())
+        preview.portrait.click()
+        self.assertEqual(preview.size(), original)
+
     def test_file_import_export(self):
         path = self._make_config()
         dest = path.with_name("backup.json")
@@ -410,6 +449,26 @@ class EditorDialogTest(unittest.TestCase):
             dlg._save_and_close()
         saved = server.load_config(path)
         self.assertEqual(len(saved["buttons"]), before + len(chosen))
+
+    def test_preset_row_selection_survives_category_switch(self):
+        from PySide6.QtTest import QTest
+        picker = editor.PresetPickerDialog()
+        self.addCleanup(picker.deleteLater)
+        picker.show()
+        self.app.processEvents()
+        self.assertFalse(picker.add_btn.isEnabled())
+        QTest.mouseClick(picker.checks[1], Qt.LeftButton)
+        picker.checks[3].click()
+        self.assertTrue(picker.add_btn.isEnabled())
+        self.assertEqual(picker.selected_count.text(), "2개 선택됨")
+        picker.cat_list.setCurrentRow(1)
+        picker.select_all_btn.click()
+        picker.clear_all_btn.click()
+        picker.cat_list.setCurrentRow(0)
+        self.assertEqual([i for i, box in enumerate(picker.checks) if box.isChecked()], [1, 3])
+        self.assertEqual(picker.selected_buttons(), [picker.presets[0][1][i] for i in (1, 3)])
+        picker.clear_all_btn.click()
+        self.assertFalse(picker.add_btn.isEnabled())
 
 
 if __name__ == "__main__":
