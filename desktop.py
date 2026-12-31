@@ -314,7 +314,9 @@ def main():
     app.styleHints().setColorScheme(Qt.ColorScheme.Light)
     app.setApplicationName("CarryDeck")
     app.setApplicationVersion(app_version())
-    app.setWindowIcon(QIcon(str(ICON)))
+    # macOS는 번들 아이콘을 표준 크기로 표시합니다. 여기서 지정하면 독 아이콘만 커집니다.
+    if sys.platform != "darwin":
+        app.setWindowIcon(QIcon(str(ICON)))
     if sys.platform == "win32":
         listener = windows_instance(app)
         if listener is None:
