@@ -22,6 +22,7 @@ class ElidedComboBox(QComboBox):
 
 QDir.addSearchPath("deck", str(Path(__file__).resolve().parent.parent / "web"))
 COMBO_STYLE = """
+QComboBox { selection-background-color: #e5dccd; selection-color: #1b1815; }
 QComboBox::drop-down { width: 28px; border: none; background: transparent; }
 QComboBox::down-arrow, QSpinBox::down-arrow, QPushButton::menu-indicator {
   image: url(deck:down.svg); width: 12px; height: 8px;

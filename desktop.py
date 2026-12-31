@@ -310,6 +310,8 @@ def windows_instance(app):
 
 def main():
     app = QApplication(sys.argv)
+    # 밝은 화면만 제공하므로 시스템 다크 모드의 색이 팝업과 체크박스에 섞이지 않게 합니다.
+    app.styleHints().setColorScheme(Qt.ColorScheme.Light)
     app.setApplicationName("CarryDeck")
     app.setApplicationVersion(app_version())
     app.setWindowIcon(QIcon(str(ICON)))
