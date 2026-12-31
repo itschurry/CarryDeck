@@ -35,8 +35,8 @@
 <p align="center"><sub>Example development profile on a tablet connected to a Mac. The app interface is in Korean.</sub></p>
 
 <p align="center">
-  <a href="shorts/CarryDeck-1min.mp4">One-minute walkthrough</a> ·
-  <a href="shorts/CarryDeck-Shorts.mp4">24-second preview</a>
+  <a href="https://www.youtube.com/watch?v=2u1-NUer42I">One-minute walkthrough</a> ·
+  <a href="https://www.youtube.com/shorts/rTLdTO78udo">24-second preview</a>
 </p>
 
 ## Features

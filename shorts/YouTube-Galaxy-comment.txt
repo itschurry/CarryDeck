@@ -1,6 +1,0 @@
-여러분 서랍엔 어떤 폰이 잠들어 있나요? ㅋㅋ
-
-갤럭시·갤럭시 탭·아이폰·아이패드로 맥과 윈도우를 모두 제어할 수 있어요. 컴퓨터에만 설치하시면 돼요.
-
-GitHub에서 itschurry/CarryDeck을 검색해 주세요.
-https://github.com/itschurry/CarryDeck

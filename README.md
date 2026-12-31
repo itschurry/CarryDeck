@@ -35,8 +35,8 @@
 <p align="center"><sub>Mac에 연결한 태블릿의 개발 프로필 예시</sub></p>
 
 <p align="center">
-  <a href="shorts/CarryDeck-1min.mp4">1분 사용 영상</a> ·
-  <a href="shorts/CarryDeck-Shorts.mp4">24초 미리보기</a>
+  <a href="https://www.youtube.com/watch?v=2u1-NUer42I">1분 사용 영상</a> ·
+  <a href="https://www.youtube.com/shorts/rTLdTO78udo">24초 미리보기</a>
 </p>
 
 ## 핵심 기능
