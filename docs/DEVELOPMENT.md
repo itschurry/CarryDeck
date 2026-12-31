@@ -24,14 +24,14 @@ Windows에서는 가상 환경의 `.venv\Scripts\python.exe`를 사용하세요.
 
 ### Windows x64
 
-설치 프로그램을 빌드하려면 NSIS 3의 `makensis`가 PATH에 있어야 합니다. macOS에서는 `brew install makensis`로 준비할 수 있습니다. 빌드 도구가 Python 임베디드 런타임과 Windows용 의존성을 다운로드하고 GUI 실행 파일과 함께 패키징합니다. 기본 버튼은 `config.windows.json`에서 가져옵니다.
+macOS의 도커에서 빌드합니다. 필요한 도구는 `windows/Dockerfile`에 있으므로 도커(Colima)만 켜면 됩니다. 빌드 도구가 Python 임베디드 런타임과 Windows용 의존성을 다운로드하고 GUI 실행 파일과 함께 패키징합니다. 기본 버튼은 `config.windows.json`에서 가져옵니다.
 
 ```bash
-python -m pip install ziglang==0.15.2 pillow
-python packaging/windows.py
+colima start
+./scripts/build-windows.sh
 ```
 
-설치 파일은 `dist/CarryDeck-Setup-x64.exe`입니다. 무설치 버전은 `dist/CarryDeck-Windows-x64.zip`을 통째로 압축 해제한 뒤 `CarryDeck.exe`를 실행하세요. 배포 파일에는 별도의 공인 코드 서명이 없습니다.
+설치 파일은 `dist/CarryDeck-Setup-x64.exe`입니다. 무설치 버전은 `dist/CarryDeck-Windows-x64.zip`을 통째로 압축 해제한 뒤 `CarryDeck.exe`를 실행하세요. 배포 파일에는 별도의 공인 코드 서명이 없습니다. 설치와 동작은 GitHub Releases에 올린 파일로 실제 Windows PC에서 확인합니다.
 
 ## 버전과 배포
 

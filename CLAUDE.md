@@ -8,4 +8,4 @@
 
 ## 배포
 
-사용자가 해당 버전 배포를 요청했을 때만 깨끗한 `develop`에서 `./scripts/release.sh 0.1.1`과 같이 실행합니다. 스크립트가 테스트 후 버전 커밋을 만들고 `develop`, `main`, 주석 태그를 함께 푸시합니다. 설치 파일은 해당 태그에서 다시 빌드해 GitHub Releases에 올립니다. 자세한 절차는 README를 따릅니다.
+사용자가 해당 버전 배포를 요청했을 때만 깨끗한 `develop`에서 `./scripts/release.sh 0.1.1`과 같이 실행합니다. 스크립트가 테스트 후 버전 커밋을 만들고 `develop`, `main`, 주석 태그를 함께 푸시합니다. 설치 파일은 해당 태그에서 다시 빌드해 GitHub Releases에 올립니다. Windows용은 맥에서 `./scripts/build-windows.sh`로 만들며, 동작 확인은 사용자가 Windows PC에서 합니다. 자세한 절차는 README를 따릅니다.
