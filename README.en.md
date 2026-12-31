@@ -110,4 +110,4 @@ Report bugs and suggestions in [Issues](https://github.com/itschurry/CarryDeck/i
 
 [All rights reserved](LICENSE) © 2026 itschurry
 
-Individuals may install and use the official releases on their own computers. Any other use, copying, modification, or distribution of the code or app requires permission from the copyright holder. The open source libraries used by CarryDeck are covered by their own licenses.
+**[itschurry](https://github.com/itschurry) owns the copyright in CarryDeck.** Individuals may install and use unmodified official installers and ZIP files on their own computers. Any other use, copying, modification, distribution, or sale requires prior written permission from itschurry. Third-party libraries and components are covered by their own licenses.
